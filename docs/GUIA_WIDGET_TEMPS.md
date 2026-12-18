@@ -4,24 +4,24 @@ subtitle: Guía de instalación, arranque automático y troubleshooting (Windows
 lang: es-ES
 ---
 
-![Widget en funcionamiento (datos de ejemplo)](captura_widget.png){width=45%}
+![Widget con tema cyberpunk (datos de ejemplo)](captura_widget.png){width=50%}
 
 # 1. Concepto general y analogía
 
 ## 1.1 Qué hace el widget
 
-Es una pequeña ventana sin bordes, semitransparente, que se queda en el escritorio y cada 2 segundos muestra:
+Es una pequeña ventana sin bordes, semitransparente y con **estética cyberpunk** (neón cian y magenta sobre negro, esquinas cortadas, barras segmentadas y líneas de monitor CRT) que se queda en el escritorio y cada 3 segundos muestra:
 
 | Dato | Fuente en Linux | Fuente en Windows |
 |---|---|---|
 | Temperatura CPU | `/sys/class/hwmon` (driver `coretemp` Intel, `k10temp` AMD) | LibreHardwareMonitor |
 | Uso de CPU (%) | `psutil` | `psutil` |
-| Temperatura GPU | `nvidia-smi` (NVIDIA) o `amdgpu` en hwmon (AMD) | `nvidia-smi` (NVIDIA) o LibreHardwareMonitor (AMD/Intel) |
-| Uso de GPU (%) | `nvidia-smi` (solo NVIDIA) | `nvidia-smi` (solo NVIDIA) |
+| Temperatura GPU | NVML (NVIDIA) o `amdgpu` en hwmon (AMD) | LibreHardwareMonitor; NVML como respaldo |
+| Uso de GPU (%) | NVML (solo NVIDIA) | LibreHardwareMonitor; NVML como respaldo |
 | Uso de RAM | `psutil` | `psutil` |
 | Temperatura de cada SSD/HDD | hwmon `nvme` (NVMe) y `drivetemp` (SATA) | LibreHardwareMonitor |
 
-Cada valor se pinta en **verde**, **amarillo** o **rojo** según unos umbrales configurables, con una barra debajo.
+Cada valor se pinta en **cian** (normal), **amarillo** (aviso) o **magenta** (crítico) según unos umbrales configurables, con una barra de 24 segmentos debajo. NVML es la librería del propio driver NVIDIA (`nvml.dll` / `libnvidia-ml.so`); `nvidia-smi` solo se usa si NVML no está disponible.
 
 ## 1.2 Analogía: el cuadro de mandos del coche
 
@@ -35,11 +35,11 @@ Piensa en el PC como un coche:
 ## 1.3 Arquitectura
 
 ```
-monitor_widget.py  (interfaz tkinter, cada 2 s)
+monitor_widget.py  (interfaz tkinter: un solo Canvas, cada 3 s)
         |
         v
 sensores.py  --->  psutil ............... uso CPU y RAM
-             --->  nvidia-smi ........... temp y uso GPU NVIDIA
+             --->  NVML (ctypes) ........ temp y uso GPU NVIDIA (nvidia-smi de respaldo)
              --->  Linux:   /sys/class/hwmon/hwmon*/temp*_input
              --->  Windows: http://localhost:8085/data.json (LibreHardwareMonitor)
 ```
@@ -67,7 +67,8 @@ sensores.py  --->  psutil ............... uso CPU y RAM
 |---|---|
 | `C:\Users\<usuario>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\WidgetTemps.lnk` | Acceso directo de arranque (equivale a `shell:startup`). |
 | `C:\Users\<usuario>\AppData\Roaming\WidgetTemps\config.json` | Configuración: posición, opacidad, umbrales... (`%APPDATA%\WidgetTemps`). |
-| `C:\Windows\System32\nvidia-smi.exe` | Herramienta del driver NVIDIA para leer la GPU. |
+| `C:\Windows\System32\nvml.dll` | Librería del driver NVIDIA que usa el widget para leer la GPU (vía de bajo consumo). |
+| `C:\Windows\System32\nvidia-smi.exe` | Herramienta del driver NVIDIA, solo de respaldo si falta `nvml.dll`. |
 | `http://localhost:8085/data.json` | Datos publicados por LibreHardwareMonitor. |
 
 **Linux**
@@ -199,7 +200,32 @@ X-GNOME-Autostart-Delay=5        # espera 5 s a que el escritorio termine de car
 
 Si lo lanzas dos veces, la segunda copia se cierra sola (bloqueo de instancia única en el puerto local `127.0.0.1:47863`).
 
-## 3.5 Parámetros de `config.json`
+## 3.5 Apariencia cyberpunk y bajo consumo
+
+**Analogía:** un cartel de neón encendido no gasta nada extra por estar quieto; solo cuesta cuando cambias una letra. El widget funciona así: dibuja el marco, las líneas CRT y los segmentos **una sola vez** y en cada lectura solo cambia los textos o segmentos cuyo valor ha variado. Si la CPU sigue a 58 °C, no se repinta nada.
+
+Medidas aplicadas para que casi no consuma:
+
+| Medida | Ahorro |
+|---|---|
+| Toda la interfaz es **un único Canvas** en lugar de decenas de etiquetas y barras | Menos objetos gráficos y repintados más pequeños. |
+| Solo se modifica lo que cambia (texto, color o número de segmentos) | Con valores estables el coste de dibujo es prácticamente cero. |
+| **Sin animaciones**: el punto verde de latido cambia una vez por lectura | No hay temporizadores extra despertando la CPU. |
+| GPU NVIDIA por **NVML** (llamadas a la librería del driver) en vez de lanzar `nvidia-smi` | Lanzar un proceso en cada lectura cuesta decenas de milisegundos de CPU en Windows; NVML son microsegundos. |
+| En Windows, si LibreHardwareMonitor ya da la GPU, no se consulta NVML | Una sola fuente de datos por lectura. |
+| En Linux, los sensores de `/sys` se buscan una vez por minuto y entre medias solo se leen los ficheros ya localizados | Sin recorrer carpetas en cada ciclo. |
+| Intervalo por defecto **3 s** | Un tercio menos de lecturas que con 1 s. |
+| Proceso con **prioridad baja** (por debajo de lo normal en Windows, `nice 10` en Linux) | Nunca compite con un juego o programa en primer plano. |
+
+Medido en el entorno de pruebas durante 60 s: **0,03 % de CPU** y **33 MB de RAM** (la mayor parte es el propio intérprete Python y Tk).
+
+**El que más consume es LibreHardwareMonitor**, no el widget. Para reducirlo:
+
+- En LHM, desmarca en su menú el hardware que no necesitas (placa base, red, controladores, batería, fuente...). Cada componente desmarcado es un sensor menos que sondear.
+- Si tu versión de LHM tiene la opción **Options → Update Interval**, súbela a 2 o 3 s para que coincida con el widget.
+- No abras la ventana de LHM: minimizado en la bandeja no dibuja gráficas.
+
+## 3.6 Parámetros de `config.json`
 
 Se crea al mover el widget o cambiar una opción. Edítalo con el widget **cerrado**.
 
@@ -207,10 +233,11 @@ Se crea al mover el widget o cambiar una opción. Edítalo con el widget **cerra
 {
   "x": 40,
   "y": 40,
-  "intervalo_ms": 2000,
-  "opacidad": 0.88,
+  "intervalo_ms": 3000,
+  "opacidad": 0.9,
   "siempre_encima": false,
   "bloqueado": false,
+  "prioridad_baja": true,
   "lhm_url": "http://localhost:8085/data.json",
   "umbrales": {
     "CPU":   {"aviso": 70, "critico": 85},
@@ -224,13 +251,14 @@ Se crea al mover el widget o cambiar una opción. Edítalo con el widget **cerra
 | Parámetro | Significado |
 |---|---|
 | `x`, `y` | Posición en píxeles desde la esquina superior izquierda de la pantalla. |
-| `intervalo_ms` | Milisegundos entre lecturas. 2000 = 2 s. No bajes de 1000: cada lectura lanza `nvidia-smi`. |
+| `intervalo_ms` | Milisegundos entre lecturas. 3000 = 3 s. Mínimo 1000. Más alto = menos consumo. |
 | `opacidad` | De 0.3 a 1.0. |
 | `siempre_encima` | `true` / `false`. |
 | `bloqueado` | `true` / `false`. |
+| `prioridad_baja` | `true` (recomendado): el proceso corre con prioridad baja. |
 | `lhm_url` | Solo Windows. Cámbialo si pusiste otro puerto en LHM. |
 | `umbrales.<grupo>.aviso` | A partir de este valor el dato se pinta amarillo. |
-| `umbrales.<grupo>.critico` | A partir de este valor se pinta rojo. `uso` se aplica a CPU uso, GPU uso y RAM (en %). |
+| `umbrales.<grupo>.critico` | A partir de este valor se pinta magenta. `uso` se aplica a CPU uso, GPU uso y RAM (en %). |
 
 Umbrales orientativos: CPU de escritorio hasta ~85 °C en carga es normal (Ryzen 7000 y algunos Intel trabajan a 90-95 °C por diseño); GPU hasta ~83 °C; NVMe empieza a reducir velocidad (*thermal throttling*) en torno a 70-80 °C; HDD mecánicos idealmente por debajo de 50 °C.
 
@@ -250,11 +278,12 @@ CPU    CPU                              52.0 °C
 CPU    CPU uso                           7.3 %
 GPU    GPU                              47.0 °C  (NVIDIA GeForce RTX 4070)
 GPU    GPU uso                           3.0 %
-RAM    RAM                              41.0 %  (6.5 / 16.0 GB)
+RAM    RAM                              41.0 %  (6.5/16G)
 DISCO  nvme0 Samsung SSD 980 1TB        41.9 °C
+Fuente GPU NVIDIA: NVML
 ```
 
-Si falta una línea, la sección 5 dice por qué.
+La última línea indica `Fuente GPU NVIDIA: NVML` cuando se usa la vía de bajo consumo. Si falta una línea, la sección 5 dice por qué.
 
 ## 4.2 Pruebas automáticas
 
@@ -262,7 +291,7 @@ Si falta una línea, la sección 5 dice por qué.
 python3 -m unittest discover -s tests -v
 ```
 
-Deben salir 7 pruebas **OK**. Prueban la lectura de hwmon, el JSON de LHM y la salida de `nvidia-smi` con datos simulados, sin depender de tu hardware.
+Deben salir 9 pruebas **OK**. Prueban la lectura y la caché de hwmon, el JSON de LHM (temperaturas y carga de GPU), NVML simulado y la salida de `nvidia-smi`, sin depender de tu hardware.
 
 ## 4.3 Verificación en Windows
 
@@ -272,6 +301,14 @@ Invoke-RestMethod http://localhost:8085/data.json | Select-Object -ExpandPropert
 
 # ¿Está el puerto 8085 escuchando?
 Get-NetTCPConnection -LocalPort 8085 -State Listen
+
+# Consumo del widget: CPU acumulada (s), RAM (MB) y prioridad
+Get-Process pythonw | Select-Object Id, CPU,
+  @{n='RAM_MB';e={[math]::Round($_.WorkingSet64/1MB,1)}}, PriorityClass
+
+# Consumo de LibreHardwareMonitor
+Get-Process LibreHardwareMonitor | Select-Object Id, CPU,
+  @{n='RAM_MB';e={[math]::Round($_.WorkingSet64/1MB,1)}}
 
 # ¿Existe el acceso directo de inicio?
 Test-Path "$([Environment]::GetFolderPath('Startup'))\WidgetTemps.lnk"
@@ -306,8 +343,9 @@ lsmod | grep drivetemp
 cat ~/.config/autostart/widget-temps.desktop
 desktop-file-validate ~/.config/autostart/widget-temps.desktop
 
-# ¿Está el widget en marcha?
+# ¿Está el widget en marcha? ¿Cuánto consume? (NI = 10 es prioridad baja)
 pgrep -af monitor_widget.py
+ps -o pid,ni,%cpu,rss,cmd -C python3 | grep monitor_widget
 
 # GPU NVIDIA
 nvidia-smi --query-gpu=name,temperature.gpu,utilization.gpu --format=csv
@@ -333,6 +371,9 @@ Comprobación de arranque: cierra sesión, vuelve a entrar y el widget debe apar
 | Linux: CPU sin temperatura (VM) | Las máquinas virtuales no exponen sensores reales. | Normal: el widget mostrará uso de CPU y RAM pero no temperaturas. |
 | GPU NVIDIA sin datos | Driver propietario no instalado o `nvidia-smi` fuera del PATH. | `nvidia-smi` en consola debe funcionar. En Linux, instalar el driver propietario. |
 | El widget no arranca al iniciar sesión | Carpeta movida o renombrada después de instalar. | Volver a ejecutar el instalador desde la nueva ruta. |
+| `Fuente GPU NVIDIA: nvidia-smi` en lugar de NVML | No se encuentra `nvml.dll` / `libnvidia-ml.so` (driver antiguo o instalación parcial). | Funciona igual, pero gasta algo más. Actualiza el driver NVIDIA. |
+| Los textos no salen con letra monoespaciada | Falta la fuente Consolas (Windows) o DejaVu Sans Mono (Linux). | Windows la trae de serie; en Linux `sudo apt install fonts-dejavu-core`. |
+| LHM consume mucho | Sondea todo el hardware cada segundo y con la ventana abierta dibuja gráficas. | Desmarca el hardware que no usas, sube su intervalo y déjalo minimizado en la bandeja (sección 3.5). |
 | El widget no aparece en pantalla | Quedó fuera de la pantalla (monitor desconectado). | El programa lo recoloca dentro de la pantalla al arrancar; si no, borra `x` e `y` de `config.json`. |
 | Desaparece al pulsar Win + D | Comportamiento de Windows con ventanas normales. | Activar *Siempre encima*, o hacer clic en cualquier ventana para recuperarlo. |
 | Linux Wayland: no se puede mover o sale en otra posición | Wayland limita que las apps posicionen sus ventanas. tkinter corre sobre XWayland. | Funciona en la mayoría de casos; si da problemas, iniciar sesión en "Ubuntu on Xorg" / "Plasma (X11)". |
