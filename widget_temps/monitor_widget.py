@@ -79,7 +79,8 @@ FONDO_BARRA = "#2a2e37"
 TEXTO = "#e6e6e6"
 TEXTO_SUAVE = "#8a909c"
 VERDE, AMARILLO, ROJO = "#4caf50", "#f2b632", "#e5484d"
-ICONOS = {"CPU": "\u2699", "GPU": "\u25a3", "RAM": "\u2261", "DISCO": "\u25cd"}
+# Simbolos del juego WGL4: presentes en Segoe UI (Windows) y DejaVu (Linux)
+ICONOS = {"CPU": "\u25a0", "GPU": "\u25c6", "RAM": "\u2261", "DISCO": "\u25cf"}
 ANCHO = 260
 
 
