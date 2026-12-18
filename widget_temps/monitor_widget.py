@@ -130,7 +130,7 @@ def _etiqueta(l):
         partes = n.split()
         return f"GPU{partes[1]}.{'LOAD' if n.endswith('uso') else 'TEMP'}"
     if l["grupo"] == "DISCO":
-        return ("SSD." + n.upper().replace(" ", "_")[:22]).rstrip("_")
+        return ("SSD." + n.upper().replace(" ", "_")[:22]).rstrip("_-")
     return n.upper()[:24]
 
 

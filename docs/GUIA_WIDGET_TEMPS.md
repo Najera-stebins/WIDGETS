@@ -55,6 +55,7 @@ sensores.py  --->  psutil ............... uso CPU y RAM
 | `widget_temps/requirements.txt` | Dependencia Python: `psutil`. |
 | `widget_temps/instalar_windows.ps1` | Instala `psutil`, crea el acceso directo de inicio y lanza el widget. |
 | `widget_temps/desinstalar_windows.ps1` | Borra el acceso directo y cierra el widget. |
+| `widget_temps/instalar_lhm_windows.ps1` | Crea la tarea programada que arranca LibreHardwareMonitor elevado al iniciar sesión, sin aviso de UAC. Se ejecuta como administrador. |
 | `widget_temps/instalar_linux.sh` | Instala paquetes, carga `drivetemp`, crea el autostart y lanza el widget. |
 | `widget_temps/desinstalar_linux.sh` | Borra el autostart y cierra el widget. |
 | `widget_temps/tests/test_sensores.py` | Pruebas con sensores simulados. |
@@ -116,7 +117,11 @@ cd widgets/widget_temps
 2. Ejecuta `LibreHardwareMonitor.exe` **como administrador** (lo necesita para cargar su driver y leer los registros de la CPU y el SMART de los discos).
 3. Menú **Options**:
    - **Remote Web Server → Run**: arranca el servidor web. Puerto por defecto **8085** (se cambia en *Remote Web Server → Port*). El widget lee `http://localhost:8085/data.json`.
-   - **Run On Windows Startup**: LHM crea una tarea programada que lo arranca con privilegios elevados al iniciar sesión (sin preguntar por UAC cada vez).
+   - **Run On Windows Startup**: LHM crea una tarea programada que lo arranca con privilegios elevados al iniciar sesión (sin preguntar por UAC cada vez). Alternativa por script, que además quita el límite de 72 h que Windows pone por defecto a las tareas:
+
+     ```powershell
+     Start-Process powershell -Verb RunAs -ArgumentList '-ExecutionPolicy Bypass -File D:\widgets\widget_temps\instalar_lhm_windows.ps1'
+     ```
    - **Start Minimized** y **Minimize To Tray**: para que no estorbe en pantalla.
 4. Si Windows pregunta por el **Firewall**, puedes permitir solo **redes privadas**; el widget accede por `localhost`, que no atraviesa el firewall, así que también puedes denegarlo.
 
@@ -291,7 +296,7 @@ La última línea indica `Fuente GPU NVIDIA: NVML` cuando se usa la vía de bajo
 python3 -m unittest discover -s tests -v
 ```
 
-Deben salir 9 pruebas **OK**. Prueban la lectura y la caché de hwmon, el JSON de LHM (temperaturas y carga de GPU), NVML simulado y la salida de `nvidia-smi`, sin depender de tu hardware.
+Deben salir 9 pruebas **OK** (en Windows, 3 aparecen como omitidas, *skipped*: simulan `/sys` de Linux con enlaces simbólicos, que Windows no permite sin el modo desarrollador). Prueban la lectura y la caché de hwmon, el JSON de LHM (temperaturas y carga de GPU), NVML simulado y la salida de `nvidia-smi`, sin depender de tu hardware.
 
 ## 4.3 Verificación en Windows
 
@@ -362,6 +367,7 @@ Comprobación de arranque: cierra sesión, vuelve a entrar y el widget debe apar
 | Windows: aviso amarillo *LibreHardwareMonitor no responde* | LHM cerrado, sin **Remote Web Server → Run**, u otro puerto. | Abrir LHM como admin, activar el servidor web, comprobar el puerto con `Get-NetTCPConnection -LocalPort 8085`. Ajustar `lhm_url`. |
 | Windows: LHM funciona pero la CPU no sale o marca 0 | LHM sin privilegios de administrador; o antivirus bloqueando su driver (WinRing0/PawnIO). | Ejecutar como admin; activar *Run On Windows Startup* (usa tarea elevada). Añadir exclusión en el antivirus si lo bloquea. |
 | Windows: aparece y desaparece una ventana negra | El acceso directo usa `python.exe` en vez de `pythonw.exe`. | Volver a ejecutar `instalar_windows.ps1` o corregir el destino del `.lnk`. |
+| El instalador dice que no encuentra Python, o abre la Microsoft Store | El `python` del PATH es el acceso directo vacío de la tienda (`WindowsApps\python.exe`, 0 bytes). | El instalador ya lo ignora y busca en `%LOCALAPPDATA%\Programs\Python`. Instala Python con `winget install Python.Python.3.12`. |
 | `python` no se reconoce como comando | Python no está en el PATH, o solo existe el alias de Microsoft Store. | Reinstalar marcando *Add to PATH*, o usar `py`. Desactivar alias en *Configuración → Aplicaciones → Alias de ejecución*. |
 | `No module named tkinter` | Linux: falta `python3-tk`. Windows: se desmarcó *tcl/tk* al instalar Python. | `sudo apt install python3-tk` / reinstalar Python con tcl/tk. |
 | Aviso *Falta psutil* | No se instaló la dependencia en **el mismo Python** que ejecuta el widget. | `python -m pip install psutil` (Windows) / `sudo apt install python3-psutil` (Linux). |

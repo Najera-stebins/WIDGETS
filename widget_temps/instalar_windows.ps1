@@ -6,11 +6,17 @@ $ErrorActionPreference = "Stop"
 $Carpeta = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Script  = Join-Path $Carpeta "monitor_widget.py"
 
-# 1) Localizar Python (py launcher o python en el PATH)
+# 1) Localizar Python. Se ignoran los accesos directos de Microsoft Store
+#    (WindowsApps\python.exe, 0 bytes), que solo abren la tienda.
 $Python = $null
+$Candidatos = @()
 foreach ($cand in @("py", "python")) {
-    $cmd = Get-Command $cand -ErrorAction SilentlyContinue
-    if ($cmd) { $Python = $cmd.Source; break }
+    $Candidatos += Get-Command $cand -All -ErrorAction SilentlyContinue | ForEach-Object { $_.Source }
+}
+$Candidatos += Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$env:ProgramFiles\Python3*\python.exe" `
+    -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | ForEach-Object { $_.FullName }
+foreach ($c in $Candidatos) {
+    if ($c -and $c -notlike "*\WindowsApps\*" -and (Test-Path $c)) { $Python = $c; break }
 }
 if (-not $Python) {
     Write-Host "No se encuentra Python. Instalalo desde https://www.python.org (marca 'Add python.exe to PATH')." -ForegroundColor Red

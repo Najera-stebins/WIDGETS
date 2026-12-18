@@ -18,6 +18,18 @@ def _escribir(ruta, contenido):
         f.write(contenido)
 
 
+def _puede_crear_enlaces():
+    """Windows solo permite enlaces simbolicos con modo desarrollador o como admin."""
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            os.symlink(d, os.path.join(d, "prueba"))
+            return True
+        except OSError:
+            return False
+
+
+@unittest.skipUnless(_puede_crear_enlaces(),
+                     "simula /sys con enlaces simbolicos (no disponibles en este Windows)")
 class TestHwmonLinux(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
