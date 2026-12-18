@@ -24,8 +24,13 @@ if (-not $Python) {
 }
 Write-Host "Python encontrado: $Python"
 
-# 2) Instalar psutil para el usuario actual
-& $Python -m pip install --user --upgrade -r (Join-Path $Carpeta "requirements.txt")
+# 2) Instalar psutil en el site-packages del propio Python (se carga siempre, tambien
+#    al arrancar con Windows). --ignore-installed evita que pip se conforme con una copia
+#    en la carpeta de usuario. Si no hay permiso (Python en Program Files), usa --user.
+$Req = Join-Path $Carpeta "requirements.txt"
+& $Python -m pip install --upgrade --ignore-installed -r $Req
+if ($LASTEXITCODE -ne 0) { & $Python -m pip install --user --upgrade -r $Req }
+& $Python -c "import psutil; print('psutil OK en', psutil.__file__)"
 
 # 3) Ruta de pythonw.exe (igual que python.exe pero sin ventana de consola)
 $PythonExe = & $Python -c "import sys; print(sys.executable)"

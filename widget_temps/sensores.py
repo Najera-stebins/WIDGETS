@@ -33,10 +33,28 @@ import sys
 import time
 import urllib.request
 
-try:
-    import psutil
-except ImportError:  # el widget sigue funcionando, solo sin uso de CPU/RAM
-    psutil = None
+psutil = None        # el widget sigue funcionando sin psutil, solo sin uso de CPU/RAM
+ERROR_PSUTIL = None  # motivo real del fallo, para mostrarlo en el widget
+
+
+def cargar_psutil():
+    """Importa psutil; si falla guarda el motivo. Se reintenta en cada lectura,
+    asi el widget se recupera solo si psutil se instala o se vuelve accesible."""
+    global psutil, ERROR_PSUTIL
+    if psutil is not None:
+        return True
+    try:
+        import psutil as _psutil
+        psutil = _psutil
+        ERROR_PSUTIL = None
+        psutil.cpu_percent(interval=None)  # primera muestra de referencia
+        return True
+    except Exception as exc:  # ImportError, DLL que no carga, etc.
+        ERROR_PSUTIL = f"{type(exc).__name__}: {exc}"
+        return False
+
+
+cargar_psutil()
 
 ES_WINDOWS = sys.platform.startswith("win")
 
@@ -439,9 +457,9 @@ def leer_todo(config):
     if nvidia:
         temps = [t for t in temps if t["grupo"] != "GPU"]
 
+    if not cargar_psutil():
+        avisos.append("PSUTIL: " + (ERROR_PSUTIL or "no disponible")[:48])
     uso = leer_uso_cpu_ram()
-    if psutil is None:
-        avisos.append("Falta psutil: pip install psutil")
 
     orden = {"CPU": 0, "GPU": 1, "RAM": 2, "DISCO": 3}
     todas = temps + nvidia + uso
