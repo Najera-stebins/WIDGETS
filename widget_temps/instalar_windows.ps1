@@ -1,0 +1,44 @@
+# instalar_windows.ps1 - Instala dependencias y hace que el widget arranque con Windows.
+# Uso (PowerShell, en la carpeta widget_temps):
+#   powershell -ExecutionPolicy Bypass -File .\instalar_windows.ps1
+
+$ErrorActionPreference = "Stop"
+$Carpeta = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Script  = Join-Path $Carpeta "monitor_widget.py"
+
+# 1) Localizar Python (py launcher o python en el PATH)
+$Python = $null
+foreach ($cand in @("py", "python")) {
+    $cmd = Get-Command $cand -ErrorAction SilentlyContinue
+    if ($cmd) { $Python = $cmd.Source; break }
+}
+if (-not $Python) {
+    Write-Host "No se encuentra Python. Instalalo desde https://www.python.org (marca 'Add python.exe to PATH')." -ForegroundColor Red
+    exit 1
+}
+Write-Host "Python encontrado: $Python"
+
+# 2) Instalar psutil para el usuario actual
+& $Python -m pip install --user --upgrade -r (Join-Path $Carpeta "requirements.txt")
+
+# 3) Ruta de pythonw.exe (igual que python.exe pero sin ventana de consola)
+$PythonExe = & $Python -c "import sys; print(sys.executable)"
+$PythonW = Join-Path (Split-Path $PythonExe) "pythonw.exe"
+if (-not (Test-Path $PythonW)) { $PythonW = $PythonExe }
+Write-Host "Se usara: $PythonW"
+
+# 4) Acceso directo en la carpeta Inicio del usuario (shell:startup)
+$Inicio = [Environment]::GetFolderPath("Startup")
+$Lnk = Join-Path $Inicio "WidgetTemps.lnk"
+$Shell = New-Object -ComObject WScript.Shell
+$Acceso = $Shell.CreateShortcut($Lnk)
+$Acceso.TargetPath = $PythonW
+$Acceso.Arguments = "`"$Script`""
+$Acceso.WorkingDirectory = $Carpeta
+$Acceso.Description = "Widget de temperaturas CPU/GPU/SSD y RAM"
+$Acceso.Save()
+Write-Host "Acceso directo creado: $Lnk" -ForegroundColor Green
+
+# 5) Lanzarlo ya
+Start-Process -FilePath $PythonW -ArgumentList "`"$Script`"" -WorkingDirectory $Carpeta
+Write-Host "Widget lanzado. Recuerda: LibreHardwareMonitor debe estar abierto con el servidor web activo (puerto 8085)." -ForegroundColor Yellow
