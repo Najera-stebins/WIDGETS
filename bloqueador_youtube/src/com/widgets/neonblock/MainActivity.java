@@ -1,14 +1,18 @@
 package com.widgets.neonblock;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.ActivityNotFoundException;
+import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +26,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -42,17 +47,17 @@ import java.lang.reflect.Proxy;
 /** YouTube en un WebView, con un interruptor que activa o desactiva el bloqueo. */
 public class MainActivity extends Activity {
     private static final String TAG = "NeonBlock";
-    private static final String CLAVE_ACTIVO = "activo";
     private static final int CIAN = Color.rgb(0x00, 0xf0, 0xff);
     private static final int MAGENTA = Color.rgb(0xff, 0x2a, 0x6d);
     private static final int VERDE = Color.rgb(0x05, 0xff, 0xa1);
     private static final int FONDO = Color.rgb(0x07, 0x07, 0x0d);
 
-    private SharedPreferences ajustes;
     private FrameLayout raiz;
     private LinearLayout contenido;
     private WebView web;
     private TextView estado;
+    private Switch interruptor;
+    private Button oficial;
     private String script;
     /** true si el WebView ejecuta el script antes que la pagina. */
     private boolean scriptAlInicio;
@@ -64,8 +69,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle estadoGuardado) {
         super.onCreate(estadoGuardado);
-        ajustes = getPreferences(MODE_PRIVATE);
-        activo = ajustes.getBoolean(CLAVE_ACTIVO, true);
+        activo = Ajustes.activo(this);
         script = leerAsset("bloqueo.js");
 
         raiz = new FrameLayout(this);
@@ -73,6 +77,7 @@ public class MainActivity extends Activity {
         contenido.setOrientation(LinearLayout.VERTICAL);
         contenido.setBackgroundColor(FONDO);
         contenido.addView(crearBarra());
+        contenido.addView(crearBotonOficial());
         web = crearWeb();
         contenido.addView(web, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -111,7 +116,7 @@ public class MainActivity extends Activity {
         estado.setPadding(0, 0, dp(8), 0);
         barra.addView(estado);
 
-        Switch interruptor = new Switch(this);
+        interruptor = new Switch(this);
         interruptor.setContentDescription("Bloquear anuncios");
         interruptor.setMinHeight(dp(48));
         interruptor.setChecked(activo);
@@ -119,7 +124,7 @@ public class MainActivity extends Activity {
             @Override
             public void onCheckedChanged(CompoundButton boton, boolean marcado) {
                 activo = marcado;
-                ajustes.edit().putBoolean(CLAVE_ACTIVO, marcado).apply();
+                Ajustes.activar(MainActivity.this, marcado);
                 pintarEstado();
                 // El script decide al cargar la pagina, asi que hay que recargarla.
                 web.reload();
@@ -127,6 +132,54 @@ public class MainActivity extends Activity {
         });
         barra.addView(interruptor);
         return barra;
+    }
+
+    /** Activa el servicio o, si ya lo esta, abre la app oficial. */
+    private View crearBotonOficial() {
+        oficial = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        oficial.setAllCaps(false);
+        oficial.setTextColor(CIAN);
+        oficial.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (!servicioActivado()) {
+                    explicarPermiso();
+                    return;
+                }
+                Intent i = getPackageManager()
+                    .getLaunchIntentForPackage("com.google.android.youtube");
+                if (i != null) startActivity(i);
+            }
+        });
+        return oficial;
+    }
+
+    private boolean servicioActivado() {
+        String lista = Settings.Secure.getString(getContentResolver(),
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (lista == null) return false;
+        ComponentName mio = new ComponentName(this, ServicioYouTube.class);
+        for (String s : TextUtils.split(lista, ":")) {
+            if (mio.equals(ComponentName.unflattenFromString(s))) return true;
+        }
+        return false;
+    }
+
+    private void explicarPermiso() {
+        new AlertDialog.Builder(this)
+            .setTitle("Usar en la app de YouTube")
+            .setMessage("Neon Block necesita el permiso de accesibilidad para ver el bot\u00f3n "
+                + "Saltar anuncio, pulsarlo y silenciar los anuncios.\n\n"
+                + "Solo act\u00faa en la app de YouTube y no guarda ni env\u00eda nada.\n\n"
+                + "En la pantalla siguiente busca Neon Block y act\u00edvalo.")
+            .setNegativeButton("Ahora no", null)
+            .setPositiveButton("Abrir ajustes", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int cual) {
+                    startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }
+            })
+            .show();
     }
 
     private void pintarEstado() {
@@ -219,6 +272,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        // El boton de ajustes rapidos puede haberlo cambiado.
+        interruptor.setChecked(Ajustes.activo(this));
+        oficial.setText(servicioActivado()
+            ? "Abrir la app de YouTube" : "Activar en la app de YouTube");
     }
 
     @Override

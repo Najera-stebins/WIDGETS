@@ -18,7 +18,15 @@ final class Filtro {
     };
     private static final Pattern ENLACE = Pattern.compile("https://\\S+");
 
+    private static final Pattern SALTAR = Pattern.compile(
+        "(saltar|omitir|skip)( el| los)? (anuncios?|ads?)", Pattern.CASE_INSENSITIVE);
+
     private Filtro() {}
+
+    /** Texto completo del boton; no vale que un titulo contenga esas palabras. */
+    static boolean esTextoSaltar(CharSequence texto) {
+        return texto != null && SALTAR.matcher(texto.toString().trim()).matches();
+    }
 
     static boolean esDominio(String host, String dominio) {
         return host.equals(dominio) || host.endsWith("." + dominio);

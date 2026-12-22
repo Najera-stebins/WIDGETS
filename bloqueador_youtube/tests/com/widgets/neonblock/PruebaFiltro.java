@@ -34,6 +34,13 @@ public class PruebaFiltro {
         igual(null, Filtro.enlaceYouTube("https://otra.example/youtube.com"));
         igual(null, Filtro.enlaceYouTube("https://youtube.com@malo.example/"));
         igual(null, Filtro.enlaceYouTube(null));
+
+        igual(true, Filtro.esTextoSaltar("Saltar anuncio"));
+        igual(true, Filtro.esTextoSaltar(" Omitir anuncios "));
+        igual(true, Filtro.esTextoSaltar("Skip ads"));
+        igual(false, Filtro.esTextoSaltar("Como saltar anuncios en YouTube"));
+        igual(false, Filtro.esTextoSaltar("Saltar"));
+        igual(false, Filtro.esTextoSaltar(null));
         System.out.println("Filtro: " + hechas + " comprobaciones OK");
     }
 }

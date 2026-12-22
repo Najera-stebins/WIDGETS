@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Neon Block</string>
+    <string name="accesibilidad">En la app de YouTube, pulsa Saltar anuncio y silencia los anuncios. No guarda ni envía lo que hay en pantalla.</string>
     <color name="fondo">#ff07070d</color>
     <style name="Neon" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/fondo</item>
