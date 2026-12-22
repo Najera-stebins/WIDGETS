@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+# Bloqueador: compilacion y clave de firma
+bloqueador_youtube/build/
+*.jks
+*.idsig

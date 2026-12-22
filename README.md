@@ -33,3 +33,11 @@ Diagnóstico de sensores: `python widget_temps/sensores.py`
 
 Guía completa (concepto, rutas, paso a paso, verificación y troubleshooting):
 [Markdown](docs/GUIA_WIDGET_TEMPS.md) · [PDF](docs/GUIA_WIDGET_TEMPS.pdf) · [ODT](docs/GUIA_WIDGET_TEMPS.odt)
+
+## bloqueador_youtube: YouTube sin anuncios en Android
+
+**Neon Block** es una app para Android 9 o superior que abre YouTube y quita los anuncios, con un interruptor para encenderlo o apagarlo. No usa VPN, así que convive con Tailscale. No actúa sobre la app oficial de YouTube.
+
+- App: [`bloqueador_youtube/NeonBlock.apk`](bloqueador_youtube/NeonBlock.apk)
+- Guía: [`docs/GUIA_NEON_BLOCK.md`](docs/GUIA_NEON_BLOCK.md) (también en PDF y ODT)
+- Compilar: `bash bloqueador_youtube/compilar.sh`
