@@ -67,16 +67,20 @@ Requisito: Android 9 o superior. Los nombres de los menús pueden variar un poco
 
 | Posición | Texto | Efecto |
 |---|---|---|
-| Encendido | `BLOQUEO ON` (verde) | Quita los anuncios |
-| Apagado | `BLOQUEO OFF` (magenta) | YouTube normal, con anuncios |
+| Encendido | `Bloqueo activado` (texto claro) | Quita los anuncios |
+| Apagado | `Bloqueo desactivado` (texto gris) | YouTube normal, con anuncios |
+
+![Aspecto de Neon Block](captura_neon_block.png){width=11cm}
 
 Al cambiarlo, la página se recarga. La posición se recuerda al cerrar la app.
 
 El interruptor vale tanto para Neon Block como para la app oficial.
 
+El resto de opciones están en el menú **⋮**. Tocar el título **Neon Block** recarga la página.
+
 ## 3.3 Activarlo en la app oficial de YouTube
 
-1. Abre Neon Block y toca **Activar en app YouTube → Abrir ajustes**.
+1. Abre Neon Block y toca **⋮ → Activar en la app de YouTube → Abrir ajustes**.
 2. Entra en **Aplicaciones descargadas** (o **Servicios instalados**) **→ Neon Block** y actívalo.
 3. Si Android dice **Ajuste restringido**, es la protección para apps instaladas fuera de Google Play. Ve a **Ajustes → Aplicaciones → Neon Block**, toca los tres puntos de arriba, elige **Permitir ajustes restringidos** y repite el paso 2.
 4. Recomendado en Xiaomi/POCO: en **Ajustes → Aplicaciones → Neon Block → Ahorro de batería**, elige **Sin restricciones**, para que el sistema no cierre el servicio.
@@ -86,11 +90,11 @@ El permiso de accesibilidad es potente, porque permite leer la pantalla y pulsar
 
 ## 3.4 Iniciar sesión con tu cuenta
 
-1. En Neon Block toca **Iniciar sesión**.
-2. Arriba, en lugar de NEON//BLOCK, debe poner `accounts.google.com`. Es la página oficial de Google: si pone otra cosa, no escribas la contraseña.
+1. En Neon Block toca **⋮ → Iniciar sesión**.
+2. Arriba, en lugar de Neon Block, debe poner `accounts.google.com`. Es la página oficial de Google: si pone otra cosa, no escribas la contraseña.
 3. Escribe tu correo y contraseña y confirma la verificación en dos pasos si la tienes.
-4. Al volver a YouTube, el botón pone **Cuenta: ON** y tienes tus suscripciones, historial y listas.
-5. Para salir, toca **Cuenta: ON → Cerrar sesión**.
+4. Al volver a YouTube, el menú pone **Cerrar sesión** y tienes tus suscripciones, historial y listas.
+5. Para salir, toca **⋮ → Cerrar sesión**.
 
 Neon Block no lee ni guarda la contraseña. La sesión queda en cookies dentro de los datos privados de la app, igual que en un navegador, y no se incluye en copias de seguridad.
 
@@ -106,7 +110,7 @@ Usa el **DNS privado** de Android, que no ocupa el hueco de la VPN. El DNS es la
 
 **Opción A: a mano, sin PC**
 
-1. En Neon Block toca **Otras apps: OFF → Continuar**. Se copia `dns.adguard-dns.com`.
+1. En Neon Block toca **⋮ → Bloquear en otras apps → Continuar**. Se copia `dns.adguard-dns.com`.
 2. En los ajustes, busca **DNS privado**.
 3. Elige **Nombre de host del proveedor de DNS privado**, pega el nombre y guarda.
 4. Para quitarlo, elige **Automático** en el mismo sitio.
@@ -140,7 +144,7 @@ adb shell pm grant com.widgets.neonblock android.permission.WRITE_SECURE_SETTING
 | `WRITE_SECURE_SETTINGS` | Permite cambiar ajustes del sistema, entre ellos el DNS privado |
 
 5. Desactiva las opciones de depuración.
-6. En Neon Block toca **Otras apps**. Desde entonces, el interruptor y el botón rápido encienden y apagan también el DNS, y al apagarlo vuelve el que tenías.
+6. En Neon Block toca **⋮ → Bloquear en otras apps**. Desde entonces, el interruptor y el botón rápido encienden y apagan también el DNS, y al apagarlo vuelve el que tenías.
 
 `dns.adguard-dns.com` es el servidor público de AdGuard, que verá los nombres de los dominios que consultas. Si con Tailscale deja de funcionar el nombre de un equipo, conéctate por su IP.
 
@@ -154,7 +158,7 @@ adb shell pm grant com.widgets.neonblock android.permission.WRITE_SECURE_SETTING
 
 Además, `Filtro.java` corta las peticiones a dominios publicitarios como `doubleclick.net`.
 
-En la app oficial, `ServicioYouTube.java` busca el botón de saltar y el contador del anuncio por su identificador o su texto. Mientras hay anuncio silencia el volumen multimedia, y lo devuelve al acabar o al salir de YouTube. Si ya tenías el móvil en silencio, no lo cambia.
+En la app oficial, `ServicioYouTube.java` busca el botón de saltar y el contador del anuncio por su identificador o su texto. Al empezar un anuncio silencia el volumen multimedia, y lo devuelve al acabar o al salir de YouTube. Si subes el volumen a mano, lo respeta. Si ya tenías el móvil en silencio, no lo cambia.
 
 La app pide `INTERNET` y, solo si lo activas, el servicio de accesibilidad.
 
@@ -185,12 +189,12 @@ La clave de firma se crea en `~/.cache/neonblock/clave.jks`. No se sube al repos
 
 En el móvil:
 
-1. Abre Neon Block: arriba debe poner `BLOQUEO ON` en verde.
+1. Abre Neon Block: arriba debe poner `Bloqueo activado`.
 2. Reproduce tres o cuatro vídeos de canales grandes: deben empezar sin anuncio.
 3. Apaga el interruptor y repite: deberían volver los anuncios (YouTube no los pone siempre).
 4. Cierra y abre la app: el interruptor sigue como lo dejaste.
 5. En la app oficial, reproduce varios vídeos: el anuncio debe quedarse sin sonido, saltarse solo si tiene botón, y el sonido debe volver con el vídeo.
-6. Toca **Info**: verás qué está activado y cuántos anuncios se han silenciado y saltado. Con **Copiar** puedes enviar esos datos si algo falla.
+6. Toca **⋮ → Información**: verás qué está activado y cuántos anuncios se han silenciado y saltado. Con **Copiar** puedes enviar esos datos si algo falla.
 7. Con Neon Block abierto, comprueba que Tailscale sigue conectado.
 
 En el PC, prueba del script (requiere Node.js y Playwright):
@@ -201,7 +205,15 @@ node bloqueador_youtube/tests/prueba_bloqueo.js
 
 Resultado esperado: `bloqueo.js: encendido y apagado OK`.
 
-**Estado de las pruebas:** el filtro pasa 44 comprobaciones y el script pasa las suyas en Chromium con una página que imita a YouTube. En el YouTube real, la portada, la búsqueda y la apertura de un vídeo se comportan igual con el bloqueo encendido y apagado, sin errores; el vídeo no llegó a reproducirse en ese entorno y no apareció ningún anuncio que bloquear. El inicio de sesión, el servicio para la app oficial y el cambio de DNS solo se han compilado: faltan pruebas en un móvil.
+Pruebas de la pantalla y del servicio con el código real de Android 14 (requiere Maven y haber compilado antes):
+
+```bash
+bash bloqueador_youtube/tests/android/probar.sh
+```
+
+Resultado esperado: `OK (19 tests)`.
+
+**Estado de las pruebas:** el filtro pasa 44 comprobaciones y el script pasa las suyas en Chromium con una página que imita a YouTube. En el YouTube real, la portada, la búsqueda y la apertura de un vídeo se comportan igual con el bloqueo encendido y apagado, sin errores; el vídeo no llegó a reproducirse en ese entorno y no apareció ningún anuncio que bloquear. La pantalla, el servicio para la app oficial y el cambio de DNS pasan 19 pruebas en un Android 14 simulado, con pantallas de YouTube inventadas. Falta probarlo en un móvil, sobre todo el inicio de sesión con Google y los botones reales de la app de YouTube.
 
 # 5. Errores comunes y troubleshooting
 

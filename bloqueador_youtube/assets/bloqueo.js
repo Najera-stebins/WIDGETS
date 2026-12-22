@@ -53,6 +53,18 @@
     apply: function (f, t, a) { return Reflect.apply(f, t, a).then(limpiar); }
   });
 
+  var respuesta = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
+  Object.defineProperty(XMLHttpRequest.prototype, 'response', {
+    configurable: true,
+    enumerable: respuesta.enumerable,
+    get: new Proxy(respuesta.get, {
+      apply: function (f, t, a) {
+        var r = Reflect.apply(f, t, a);
+        return t.responseType === 'json' ? limpiar(r) : r;
+      }
+    })
+  });
+
   // Lo primero de una pagina llega escrito en el HTML, no por la red.
   ['ytInitialPlayerResponse', 'ytInitialData'].forEach(function (nombre) {
     var valor = limpiar(window[nombre]);

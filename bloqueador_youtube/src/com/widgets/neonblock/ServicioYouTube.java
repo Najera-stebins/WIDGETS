@@ -31,12 +31,15 @@ public class ServicioYouTube extends AccessibilityService {
     private static final int REPASO_MS = 400;
     /** Buscar por texto recorre toda la pantalla de YouTube: se hace con menos frecuencia. */
     private static final int ENTRE_TEXTOS_MS = 1000;
+    /** Si tras esto el boton sigue ahi, no es un boton de saltar: se deja en paz. */
+    private static final int MAX_PULSACIONES = 6;
 
     private final Handler reloj = new Handler(Looper.getMainLooper());
     private AudioManager audio;
     private boolean programado;
     private boolean enAnuncio;
     private int pulsaciones;
+    private int ausencias;
     private long ultimoTexto;
     private String pista;
 
@@ -44,9 +47,8 @@ public class ServicioYouTube extends AccessibilityService {
         @Override
         public void run() {
             programado = false;
-            // Mientras haya anuncio se repasa solo: al salir de YouTube dejan de
-            // llegar avisos y el movil se quedaria mudo.
-            if (revisar()) programar(REPASO_MS);
+            int espera = revisar();
+            if (espera > 0) programar(espera);
         }
     };
 
@@ -68,11 +70,16 @@ public class ServicioYouTube extends AccessibilityService {
         reloj.postDelayed(revision, ms);
     }
 
-    /** Devuelve true si hay un anuncio en marcha. */
-    private boolean revisar() {
+    /**
+     * Devuelve en cuantos ms hay que volver a mirar, o 0 si basta con esperar al
+     * siguiente aviso. Durante un anuncio se repasa siempre: al salir de YouTube
+     * dejan de llegar avisos y el movil se quedaria mudo.
+     */
+    private int revisar() {
         AccessibilityNodeInfo raiz = Ajustes.activo(this) ? ventanaYouTube() : null;
         AccessibilityNodeInfo saltar = null;
         boolean anuncio = false;
+        int pendiente = 0;
         if (raiz != null) {
             saltar = porId(raiz, IDS_SALTAR);
             anuncio = saltar != null || porId(raiz, IDS_ANUNCIO) != null;
@@ -83,23 +90,31 @@ public class ServicioYouTube extends AccessibilityService {
                 saltar = porTexto(raiz, TEXTOS_SALTAR, true);
                 anuncio = anuncio || saltar != null
                     || porTexto(raiz, TEXTOS_ANUNCIO, false) != null;
+            } else if (!anuncio) {
+                // Aun no toca buscar por texto: se deja apuntado para no perder el anuncio.
+                pendiente = (int) (ENTRE_TEXTOS_MS - (ahora - ultimoTexto));
             }
         }
         if (!anuncio) {
+            // Al cambiar de anuncio la pantalla queda vacia un momento: se mira dos veces
+            // para no soltar un golpe de sonido entre uno y otro.
+            if (enAnuncio && raiz != null && ++ausencias < 2) return REPASO_MS;
             if (enAnuncio && pulsaciones > 0) Ajustes.contar(this, Ajustes.SALTADOS);
             enAnuncio = false;
             pulsaciones = 0;
             devolverSonido();
-            return false;
+            return pendiente;
         }
+        ausencias = 0;
         if (!enAnuncio) {
             enAnuncio = true;
             Ajustes.contar(this, Ajustes.SILENCIADOS);
             Ajustes.de(this).edit().putString(Ajustes.ULTIMA_PISTA, pista).apply();
+            // Solo al empezar: si el usuario sube el volumen a mano, manda el usuario.
+            silenciar();
         }
-        silenciar();
-        if (saltar != null) pulsar(saltar);
-        return true;
+        if (saltar != null && pulsaciones < MAX_PULSACIONES) pulsar(saltar);
+        return REPASO_MS;
     }
 
     /** Tambien la encuentra en ventana flotante o con el panel de avisos abierto. */
@@ -169,6 +184,8 @@ public class ServicioYouTube extends AccessibilityService {
                 break;
             }
         }
+        // El toque va a un punto de la pantalla: con otra ventana encima le caeria a ella.
+        if (!esYouTube(getRootInActiveWindow())) return;
         Rect r = new Rect();
         boton.getBoundsInScreen(r);
         if (r.isEmpty() || r.left < 0 || r.top < 0) return;
@@ -199,6 +216,9 @@ public class ServicioYouTube extends AccessibilityService {
     @Override
     public boolean onUnbind(Intent intent) {
         reloj.removeCallbacks(revision);
+        programado = false;
+        enAnuncio = false;
+        pulsaciones = 0;
         devolverSonido();
         return super.onUnbind(intent);
     }

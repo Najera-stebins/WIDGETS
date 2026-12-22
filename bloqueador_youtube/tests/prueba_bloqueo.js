@@ -50,6 +50,8 @@ async function probar(navegador, activo) {
       normal: getComputedStyle(document.getElementById('normal')).display,
       nulos: [JSON.parse('null'), JSON.parse('3')],
       lista: await (await fetch('/browse')).json(),
+      xhr: claves(await new Promise(s => { const x = new XMLHttpRequest(); x.responseType = 'json';
+        x.onload = () => s(x.response); x.open('GET', '/player'); x.send(); })),
       nativa: Function.prototype.toString.call(JSON.parse).includes('[native code]'),
       ajeno: JSON.parse('{"adSlots":0,"x":{"adSlotRenderer":1}}').x.adSlotRenderer,
       sinAnuncio, saltado: t > 29, clic: clic > 0
@@ -65,9 +67,9 @@ async function probar(navegador, activo) {
   try {
     const comun = { titulo: 'v1', normal: 'block', nulos: [null, 3], sinAnuncio: 1, nativa: true, ajeno: 1 };
     assert.deepStrictEqual(await probar(n, true), { inicial: 0, red: 0, texto: 0, anidado: 0,
-      hueco: 'none', saltado: true, clic: true, lista: limpia, ...comun });
+      hueco: 'none', saltado: true, clic: true, xhr: 0, lista: limpia, ...comun });
     assert.deepStrictEqual(await probar(n, false), { inicial: 3, red: 3, texto: 3, anidado: 1,
-      hueco: 'block', saltado: false, clic: false, lista, ...comun });
+      hueco: 'block', saltado: false, clic: false, xhr: 3, lista, ...comun });
     console.log('bloqueo.js: encendido y apagado OK');
   } finally { await n.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

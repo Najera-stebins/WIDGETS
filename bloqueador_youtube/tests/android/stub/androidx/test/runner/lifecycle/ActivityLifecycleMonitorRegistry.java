@@ -1,0 +1,1 @@
+package androidx.test.runner.lifecycle; public class ActivityLifecycleMonitorRegistry { static ActivityLifecycleMonitor m; public static void registerInstance(ActivityLifecycleMonitor x){m=x;} public static ActivityLifecycleMonitor getInstance(){return m;} }

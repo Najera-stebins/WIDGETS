@@ -2,16 +2,17 @@ package com.widgets.neonblock;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ComponentName;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -22,6 +23,8 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -33,12 +36,15 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -59,26 +65,39 @@ public class MainActivity extends Activity {
     private static final String TAG = "NeonBlock";
     private static final String YOUTUBE = "com.google.android.youtube";
     private static final String DIRECCION = "direccion";
-    private static final int CIAN = Color.rgb(0x00, 0xf0, 0xff);
-    private static final int MAGENTA = Color.rgb(0xff, 0x2a, 0x6d);
-    private static final int VERDE = Color.rgb(0x05, 0xff, 0xa1);
-    private static final int FONDO = Color.rgb(0x07, 0x07, 0x0d);
+    private static final int M_CUENTA = 1;
+    private static final int M_OFICIAL = 2;
+    private static final int M_OTRAS = 3;
+    private static final int M_INFO = 4;
+    private static final int FONDO = Color.rgb(0x0a, 0x0a, 0x0a);
+    private static final int CLARO = Color.rgb(0xe6, 0xe6, 0xe6);
+    private static final int GRIS = Color.rgb(0x9a, 0x9a, 0x9a);
+    private static final int OSCURO = Color.rgb(0x4a, 0x4a, 0x4a);
 
     private FrameLayout raiz;
     private LinearLayout contenido;
     private WebView web;
     private TextView estado;
     private Switch interruptor;
-    private Button oficial;
-    private Button otras;
-    private Button cuenta;
     private TextView titulo;
     private String script;
     /** true si el WebView ejecuta el script antes que la pagina. */
     private boolean scriptAlInicio;
     private View vistaCompleta;
     private WebChromeClient.CustomViewCallback cierreCompleta;
-    /** Se leen desde hilos del WebView. */
+    private ProgressBar progreso;
+    /** Los ajustes solo guardan una referencia debil: sin este campo se perderia. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener alCambiarAjustes =
+        new SharedPreferences.OnSharedPreferenceChangeListener() {
+            @Override
+            public void onSharedPreferenceChanged(SharedPreferences p, String clave) {
+                // El panel de ajustes rapidos se abre encima sin pausar esta pantalla.
+                if (Ajustes.ACTIVO.equals(clave)) {
+                    interruptor.setChecked(Ajustes.activo(MainActivity.this));
+                }
+            }
+        };
+    /** Se lee desde hilos del WebView. */
     private volatile boolean activo;
 
     @Override
@@ -92,7 +111,11 @@ public class MainActivity extends Activity {
         contenido.setOrientation(LinearLayout.VERTICAL);
         contenido.setBackgroundColor(FONDO);
         contenido.addView(crearBarra());
-        contenido.addView(crearBotones());
+        progreso = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progreso.setProgressTintList(ColorStateList.valueOf(GRIS));
+        progreso.setVisibility(View.INVISIBLE);
+        contenido.addView(progreso, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
         web = crearWeb();
         contenido.addView(web, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -100,13 +123,11 @@ public class MainActivity extends Activity {
         setContentView(raiz);
         pintarEstado();
 
-        String enlace = enlaceDe(getIntent());
-        if (enlace != null) {
-            web.loadUrl(enlace);
-        } else {
-            String previa = estadoGuardado == null ? null : estadoGuardado.getString(DIRECCION);
-            web.loadUrl(previa == null ? Filtro.INICIO : previa);
-        }
+        // Al recrearse, el intent sigue siendo el primero: solo cuenta en el arranque.
+        String destino = estadoGuardado == null
+            ? enlaceDe(getIntent()) : estadoGuardado.getString(DIRECCION);
+        web.loadUrl(destino == null ? Filtro.INICIO : destino);
+        Ajustes.de(this).registerOnSharedPreferenceChangeListener(alCambiarAjustes);
     }
 
     private int dp(int v) {
@@ -116,26 +137,40 @@ public class MainActivity extends Activity {
     private View crearBarra() {
         LinearLayout barra = new LinearLayout(this);
         barra.setGravity(Gravity.CENTER_VERTICAL);
-        barra.setPadding(dp(14), dp(4), dp(10), dp(4));
+        barra.setPadding(dp(16), 0, dp(4), 0);
 
         titulo = new TextView(this);
-        titulo.setText("NEON//BLOCK");
-        titulo.setTextColor(CIAN);
+        titulo.setText("Neon Block");
+        titulo.setTextColor(CLARO);
         titulo.setTextSize(15);
         titulo.setSingleLine(true);
-        titulo.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        // Si no cabe, se corta por delante: lo que identifica a una web es el final.
+        titulo.setEllipsize(TextUtils.TruncateAt.START);
+        titulo.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titulo.setGravity(Gravity.CENTER_VERTICAL);
+        titulo.setMinHeight(dp(48));
+        // Recarga la pagina; fuera de YouTube, vuelve a YouTube.
+        titulo.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (enYouTube()) web.reload();
+                else web.loadUrl(Filtro.INICIO);
+            }
+        });
         barra.addView(titulo, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         estado = new TextView(this);
         estado.setTextSize(12);
-        estado.setTypeface(Typeface.MONOSPACE);
         estado.setPadding(0, 0, dp(8), 0);
         barra.addView(estado);
 
         interruptor = new Switch(this);
         interruptor.setContentDescription("Bloquear anuncios");
         interruptor.setMinHeight(dp(48));
+        int[][] estados = {{android.R.attr.state_checked}, {}};
+        interruptor.setThumbTintList(new ColorStateList(estados, new int[] {CLARO, GRIS}));
+        interruptor.setTrackTintList(new ColorStateList(estados, new int[] {GRIS, OSCURO}));
         interruptor.setChecked(activo);
         interruptor.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -143,76 +178,92 @@ public class MainActivity extends Activity {
                 activo = marcado;
                 Ajustes.activar(MainActivity.this, marcado);
                 pintarEstado();
-                pintarBotones();
                 // El script decide al cargar la pagina, asi que hay que recargarla.
-                web.reload();
+                // En la pagina de acceso no: se perderia lo escrito.
+                if (enYouTube()) web.reload();
             }
         });
         barra.addView(interruptor);
+
+        Button menu = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        menu.setText("\u22ee");
+        menu.setTextSize(20);
+        menu.setTextColor(GRIS);
+        menu.setContentDescription("Men\u00fa");
+        menu.setPadding(0, 0, 0, 0);
+        menu.setMinWidth(0);
+        menu.setMinimumWidth(0);
+        menu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                abrirMenu(v);
+            }
+        });
+        barra.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
         return barra;
     }
 
-    private View crearBotones() {
-        LinearLayout fila = new LinearLayout(this);
-        oficial = crearBoton(fila, 2f);
-        otras = crearBoton(fila, 2f);
-        cuenta = crearBoton(fila, 1.5f);
-        cuenta.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (haySesion()) confirmarSalida();
-                else web.loadUrl(Filtro.ACCESO);
-            }
-        });
-        Button info = crearBoton(fila, 1f);
-        info.setText("Info");
-        info.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mostrarInfo();
-            }
-        });
-        otras.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (Dns.controlable(MainActivity.this)) {
-                    if (!activo) {
-                        avisar("Enciende antes el interruptor");
-                        return;
-                    }
-                    Dns.usar(MainActivity.this, !Dns.puesto(MainActivity.this));
-                    pintarBotones();
-                } else {
-                    explicarDns();
-                }
-            }
-        });
-        // Activa el servicio o, si ya lo esta, abre la app oficial.
-        oficial.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!servicioActivado()) {
-                    explicarPermiso();
-                    return;
-                }
-                Intent i = getPackageManager()
-                    .getLaunchIntentForPackage(YOUTUBE);
-                if (i != null) startActivity(i);
-                else avisar("No encuentro la app de YouTube");
-            }
-        });
-        return fila;
+    private boolean enYouTube() {
+        String url = web.getUrl();
+        return url != null && Filtro.esYouTube(Uri.parse(url).getHost());
     }
 
-    private Button crearBoton(LinearLayout fila, float peso) {
-        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        b.setAllCaps(false);
-        b.setTextSize(12);
-        b.setTextColor(CIAN);
-        b.setPadding(dp(4), 0, dp(4), 0);
-        fila.addView(b, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, peso));
-        return b;
+    private void abrirMenu(View ancla) {
+        PopupMenu menu = new PopupMenu(this, ancla, Gravity.END);
+        Menu m = menu.getMenu();
+        m.add(0, M_CUENTA, 0, haySesion() ? "Cerrar sesi\u00f3n" : "Iniciar sesi\u00f3n");
+        m.add(0, M_OFICIAL, 1, servicioActivado()
+            ? "Abrir la app de YouTube" : "Activar en la app de YouTube");
+        m.add(0, M_OTRAS, 2, "Bloquear en otras apps")
+            .setCheckable(true).setChecked(Dns.puesto(this));
+        m.add(0, M_INFO, 3, "Informaci\u00f3n");
+        menu.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+            @Override
+            public boolean onMenuItemClick(MenuItem opcion) {
+                elegir(opcion.getItemId());
+                return true;
+            }
+        });
+        menu.show();
+    }
+
+    private void elegir(int opcion) {
+        switch (opcion) {
+            case M_CUENTA:
+                if (haySesion()) confirmarSalida();
+                else web.loadUrl(Filtro.ACCESO);
+                break;
+            case M_OFICIAL:
+                abrirOficial();
+                break;
+            case M_OTRAS:
+                cambiarDns();
+                break;
+            default:
+                mostrarInfo();
+        }
+    }
+
+    private void abrirOficial() {
+        if (!servicioActivado()) {
+            explicarPermiso();
+            return;
+        }
+        Intent i = getPackageManager().getLaunchIntentForPackage(YOUTUBE);
+        if (i != null) startActivity(i);
+        else avisar("No encuentro la app de YouTube");
+    }
+
+    private void cambiarDns() {
+        if (!Dns.controlable(this)) {
+            explicarDns();
+        } else if (!activo) {
+            avisar("Enciende antes el interruptor");
+        } else {
+            Dns.usar(this, !Dns.puesto(this));
+            avisar(Dns.puesto(this) ? "Bloqueo activado en otras apps"
+                : "Bloqueo desactivado en otras apps");
+        }
     }
 
     private static boolean haySesion() {
@@ -231,19 +282,14 @@ public class MainActivity extends Activity {
                         @Override
                         public void onReceiveValue(Boolean borradas) {
                             CookieManager.getInstance().flush();
-                            pintarBotones();
+                            WebStorage.getInstance().deleteAllData();
+                            if (isDestroyed()) return;
                             web.loadUrl(Filtro.INICIO);
                         }
                     });
                 }
             })
             .show();
-    }
-
-    private void pintarBotones() {
-        cuenta.setText(haySesion() ? "Cuenta: ON" : "Iniciar sesi\u00f3n");
-        oficial.setText(servicioActivado() ? "Abrir app YouTube" : "Activar en app YouTube");
-        otras.setText(Dns.puesto(this) ? "Otras apps: ON" : "Otras apps: OFF");
     }
 
     private void avisar(String texto) {
@@ -346,8 +392,8 @@ public class MainActivity extends Activity {
     }
 
     private void pintarEstado() {
-        estado.setText(activo ? "BLOQUEO ON" : "BLOQUEO OFF");
-        estado.setTextColor(activo ? VERDE : MAGENTA);
+        estado.setText(activo ? "Bloqueo activado" : "Bloqueo desactivado");
+        estado.setTextColor(activo ? CLARO : GRIS);
     }
 
     private WebView crearWeb() {
@@ -417,7 +463,9 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         String enlace = enlaceDe(intent);
-        if (enlace != null) web.loadUrl(enlace);
+        if (enlace == null) return;
+        salirDeCompleta();
+        web.loadUrl(enlace);
     }
 
     @Override
@@ -439,13 +487,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        // El boton de ajustes rapidos puede haberlo cambiado.
-        interruptor.setChecked(Ajustes.activo(this));
-        pintarBotones();
     }
 
     @Override
     protected void onDestroy() {
+        Ajustes.de(this).unregisterOnSharedPreferenceChangeListener(alCambiarAjustes);
         raiz.removeAllViews();
         contenido.removeAllViews();
         web.destroy();
@@ -497,13 +543,10 @@ public class MainActivity extends Activity {
             String host = Uri.parse(url).getHost();
             boolean enYouTube = Filtro.esYouTube(host);
             // Fuera de YouTube se ve la direccion: asi se sabe donde se escribe la contrasena.
-            titulo.setText(enYouTube || host == null ? "NEON//BLOCK" : host);
+            boolean mostrar = !enYouTube && host != null;
+            titulo.setText(mostrar ? host : "Neon Block");
+            estado.setVisibility(mostrar ? View.GONE : View.VISIBLE);
             if (!scriptAlInicio && enYouTube) v.evaluateJavascript(script, null);
-        }
-
-        @Override
-        public void onPageFinished(WebView v, String url) {
-            pintarBotones();
         }
 
         @Override
@@ -535,6 +578,12 @@ public class MainActivity extends Activity {
     }
 
     private class Pantalla extends WebChromeClient {
+        @Override
+        public void onProgressChanged(WebView v, int porcentaje) {
+            progreso.setProgress(porcentaje);
+            progreso.setVisibility(porcentaje < 100 ? View.VISIBLE : View.INVISIBLE);
+        }
+
         @Override
         public void onShowCustomView(View vista, CustomViewCallback cierre) {
             if (vistaCompleta != null) {
