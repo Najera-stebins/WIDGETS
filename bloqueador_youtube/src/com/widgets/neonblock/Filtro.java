@@ -19,13 +19,22 @@ final class Filtro {
     private static final Pattern ENLACE = Pattern.compile("https://\\S+");
 
     private static final Pattern SALTAR = Pattern.compile(
-        "(saltar|omitir|skip)( el| los)? (anuncios?|ads?)", Pattern.CASE_INSENSITIVE);
+        "(saltar|omitir|skip)( el| los| la)? (anuncios?|ads?|encuesta|survey)",
+        Pattern.CASE_INSENSITIVE);
+    /** "Patrocinado 1 de 2 · 0:15". Sin cuenta atras es un anuncio de la lista, no del video. */
+    private static final Pattern EN_MARCHA = Pattern.compile(
+        "(patrocinado|anuncio|publicidad|sponsored|ad)( \\d+ (de|of) \\d+)?\\W{0,5}\\d{1,2}:\\d{2}",
+        Pattern.CASE_INSENSITIVE);
 
     private Filtro() {}
 
     /** Texto completo del boton; no vale que un titulo contenga esas palabras. */
     static boolean esTextoSaltar(CharSequence texto) {
         return texto != null && SALTAR.matcher(texto.toString().trim()).matches();
+    }
+
+    static boolean esAnuncioEnMarcha(CharSequence texto) {
+        return texto != null && EN_MARCHA.matcher(texto.toString().trim()).matches();
     }
 
     static boolean esDominio(String host, String dominio) {

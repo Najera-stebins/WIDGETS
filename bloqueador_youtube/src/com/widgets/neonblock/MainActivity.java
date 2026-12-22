@@ -4,12 +4,19 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -19,6 +26,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -32,6 +40,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.chromium.support_lib_boundary.WebViewProviderBoundaryInterface;
 import org.chromium.support_lib_boundary.WebViewProviderFactoryBoundaryInterface;
@@ -47,6 +56,8 @@ import java.lang.reflect.Proxy;
 /** YouTube en un WebView, con un interruptor que activa o desactiva el bloqueo. */
 public class MainActivity extends Activity {
     private static final String TAG = "NeonBlock";
+    private static final String YOUTUBE = "com.google.android.youtube";
+    private static final String DIRECCION = "direccion";
     private static final int CIAN = Color.rgb(0x00, 0xf0, 0xff);
     private static final int MAGENTA = Color.rgb(0xff, 0x2a, 0x6d);
     private static final int VERDE = Color.rgb(0x05, 0xff, 0xa1);
@@ -58,6 +69,7 @@ public class MainActivity extends Activity {
     private TextView estado;
     private Switch interruptor;
     private Button oficial;
+    private Button otras;
     private String script;
     /** true si el WebView ejecuta el script antes que la pagina. */
     private boolean scriptAlInicio;
@@ -77,7 +89,7 @@ public class MainActivity extends Activity {
         contenido.setOrientation(LinearLayout.VERTICAL);
         contenido.setBackgroundColor(FONDO);
         contenido.addView(crearBarra());
-        contenido.addView(crearBotonOficial());
+        contenido.addView(crearBotones());
         web = crearWeb();
         contenido.addView(web, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -88,8 +100,9 @@ public class MainActivity extends Activity {
         String enlace = enlaceDe(getIntent());
         if (enlace != null) {
             web.loadUrl(enlace);
-        } else if (estadoGuardado == null || web.restoreState(estadoGuardado) == null) {
-            web.loadUrl(Filtro.INICIO);
+        } else {
+            String previa = estadoGuardado == null ? null : estadoGuardado.getString(DIRECCION);
+            web.loadUrl(previa == null ? Filtro.INICIO : previa);
         }
     }
 
@@ -126,6 +139,7 @@ public class MainActivity extends Activity {
                 activo = marcado;
                 Ajustes.activar(MainActivity.this, marcado);
                 pintarEstado();
+                pintarBotones();
                 // El script decide al cargar la pagina, asi que hay que recargarla.
                 web.reload();
             }
@@ -134,11 +148,34 @@ public class MainActivity extends Activity {
         return barra;
     }
 
-    /** Activa el servicio o, si ya lo esta, abre la app oficial. */
-    private View crearBotonOficial() {
-        oficial = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        oficial.setAllCaps(false);
-        oficial.setTextColor(CIAN);
+    private View crearBotones() {
+        LinearLayout fila = new LinearLayout(this);
+        oficial = crearBoton(fila, 2f);
+        otras = crearBoton(fila, 2f);
+        Button info = crearBoton(fila, 1f);
+        info.setText("Info");
+        info.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                mostrarInfo();
+            }
+        });
+        otras.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (Dns.controlable(MainActivity.this)) {
+                    if (!activo) {
+                        avisar("Enciende antes el interruptor");
+                        return;
+                    }
+                    Dns.usar(MainActivity.this, !Dns.puesto(MainActivity.this));
+                    pintarBotones();
+                } else {
+                    explicarDns();
+                }
+            }
+        });
+        // Activa el servicio o, si ya lo esta, abre la app oficial.
         oficial.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -147,11 +184,98 @@ public class MainActivity extends Activity {
                     return;
                 }
                 Intent i = getPackageManager()
-                    .getLaunchIntentForPackage("com.google.android.youtube");
+                    .getLaunchIntentForPackage(YOUTUBE);
                 if (i != null) startActivity(i);
+                else avisar("No encuentro la app de YouTube");
             }
         });
-        return oficial;
+        return fila;
+    }
+
+    private Button crearBoton(LinearLayout fila, float peso) {
+        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        b.setAllCaps(false);
+        b.setTextSize(12);
+        b.setTextColor(CIAN);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        fila.addView(b, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, peso));
+        return b;
+    }
+
+    private void pintarBotones() {
+        oficial.setText(servicioActivado() ? "Abrir app YouTube" : "Activar en app YouTube");
+        otras.setText(Dns.puesto(this) ? "Otras apps: ON" : "Otras apps: OFF");
+    }
+
+    private void avisar(String texto) {
+        Toast.makeText(this, texto, Toast.LENGTH_LONG).show();
+    }
+
+    private void copiar(String texto) {
+        getSystemService(ClipboardManager.class)
+            .setPrimaryClip(ClipData.newPlainText("Neon Block", texto));
+    }
+
+    private void explicarDns() {
+        final boolean puesto = Dns.puesto(this);
+        new AlertDialog.Builder(this)
+            .setTitle("Bloquear en otras apps")
+            .setMessage(puesto
+                ? "Para quitarlo, busca DNS privado en los ajustes y elige Autom\u00e1tico."
+                : "Usa el DNS privado de Android con el servidor p\u00fablico de AdGuard, que ver\u00e1 "
+                    + "los nombres de las webs que consultas. No corta Tailscale.\n\n"
+                    + "1. Al continuar se copia " + Dns.SERVIDOR + "\n"
+                    + "2. Busca DNS privado en los ajustes\n"
+                    + "3. Elige Nombre de host, p\u00e9galo y guarda")
+            .setNegativeButton("Ahora no", null)
+            .setPositiveButton("Continuar", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int cual) {
+                    if (!puesto) copiar(Dns.SERVIDOR);
+                    startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+                }
+            })
+            .show();
+    }
+
+    private static String version(PackageInfo p) {
+        return p == null ? "no instalado" : p.versionName;
+    }
+
+    private PackageInfo paquete(String nombre) {
+        try {
+            return getPackageManager().getPackageInfo(nombre, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+    }
+
+    /** Datos para saber que falla sin tener el movil delante. */
+    private void mostrarInfo() {
+        SharedPreferences p = Ajustes.de(this);
+        final String texto = "Neon Block " + version(paquete(getPackageName()))
+            + "\nAndroid " + Build.VERSION.RELEASE + " / " + Build.MODEL
+            + "\nYouTube " + version(paquete(YOUTUBE))
+            + "\nWebView " + version(WebView.getCurrentWebViewPackage())
+            + "\nBloqueo: " + (activo ? "ON" : "OFF")
+            + "\nServicio en app YouTube: " + (servicioActivado() ? "ON" : "OFF")
+            + "\nDNS en otras apps: " + (Dns.puesto(this) ? "ON" : "OFF")
+            + "\nScript al inicio: " + (scriptAlInicio ? "si" : "no")
+            + "\nAnuncios silenciados: " + p.getInt(Ajustes.SILENCIADOS, 0)
+            + "\nAnuncios saltados: " + p.getInt(Ajustes.SALTADOS, 0)
+            + "\n\u00daltima detecci\u00f3n: " + p.getString(Ajustes.ULTIMA_PISTA, "ninguna");
+        new AlertDialog.Builder(this)
+            .setTitle("Informaci\u00f3n")
+            .setMessage(texto)
+            .setNegativeButton("Cerrar", null)
+            .setPositiveButton("Copiar", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int cual) {
+                    copiar(texto);
+                }
+            })
+            .show();
     }
 
     private boolean servicioActivado() {
@@ -259,7 +383,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle salida) {
         super.onSaveInstanceState(salida);
-        web.saveState(salida);
+        // Solo la direccion: el historial completo puede superar el limite y cerrar la app.
+        salida.putString(DIRECCION, web.getUrl());
     }
 
     @Override
@@ -274,8 +399,7 @@ public class MainActivity extends Activity {
         web.onResume();
         // El boton de ajustes rapidos puede haberlo cambiado.
         interruptor.setChecked(Ajustes.activo(this));
-        oficial.setText(servicioActivado()
-            ? "Abrir la app de YouTube" : "Activar en la app de YouTube");
+        pintarBotones();
     }
 
     @Override
@@ -302,6 +426,7 @@ public class MainActivity extends Activity {
         raiz.removeView(vistaCompleta);
         vistaCompleta = null;
         contenido.setVisibility(View.VISIBLE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         cierreCompleta.onCustomViewHidden();
@@ -317,6 +442,14 @@ public class MainActivity extends Activity {
     }
 
     private class Cliente extends WebViewClient {
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail detalle) {
+            // Android cerro el proceso de la pagina, casi siempre por falta de memoria.
+            // Sin esto se cerraria la app entera.
+            recreate();
+            return true;
+        }
+
         @Override
         public void onPageStarted(WebView v, String url, Bitmap icono) {
             if (!scriptAlInicio && Filtro.esYouTube(Uri.parse(url).getHost())) {
@@ -365,6 +498,7 @@ public class MainActivity extends Activity {
             contenido.setVisibility(View.GONE);
             raiz.addView(vista, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);

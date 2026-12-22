@@ -10,12 +10,21 @@ const html = `<!doctype html><script>var ytInitialPlayerResponse = ${JSON.string
 <ad-slot-renderer style="display:block">anuncio</ad-slot-renderer><p id="normal">video</p>
 <div class="html5-video-player" id="rep"><video></video><button class="ytp-ad-skip-button-modern">Saltar</button></div>`;
 
+const video = id => ({ richItemRenderer: { content: { videoWithContextRenderer: { videoId: id } } } });
+const lista = { responseContext: {}, contents: { tabs: [{ contents: [
+  video('a'), { richItemRenderer: { content: { adSlotRenderer: {} } } }, video('b'),
+  { adSlotRenderer: {} }, { adSlotRenderer: {} }] }] },
+  entries: [{ command: { reelWatchEndpoint: { videoId: 'c' } } },
+    { command: { reelWatchEndpoint: { adClientParams: { isAd: true } } } }] };
+const limpia = { responseContext: {}, contents: { tabs: [{ contents: [video('a'), video('b')] }] },
+  entries: [lista.entries[0]] };
+
 async function probar(navegador, activo) {
   const p = await navegador.newPage();
   const errores = [];
   p.on('pageerror', e => errores.push(e.message));
-  await p.route('**/*', r => r.request().url().endsWith('/player')
-    ? r.fulfill({ json: respuesta }) : r.fulfill({ contentType: 'text/html', body: html }));
+  await p.route('**/*', r => r.request().url().endsWith('/player') ? r.fulfill({ json: respuesta })
+    : r.request().url().endsWith('/browse') ? r.fulfill({ json: lista }) : r.fulfill({ contentType: 'text/html', body: html }));
   await p.addInitScript(`window.NeonBlock = { activo: () => ${activo} };`);
   await p.addInitScript(script);
   await p.goto('https://m.youtube.com/watch?v=x');
@@ -40,6 +49,9 @@ async function probar(navegador, activo) {
       hueco: getComputedStyle(document.querySelector('ad-slot-renderer')).display,
       normal: getComputedStyle(document.getElementById('normal')).display,
       nulos: [JSON.parse('null'), JSON.parse('3')],
+      lista: await (await fetch('/browse')).json(),
+      nativa: Function.prototype.toString.call(JSON.parse).includes('[native code]'),
+      ajeno: JSON.parse('{"adSlots":0,"x":{"adSlotRenderer":1}}').x.adSlotRenderer,
       sinAnuncio, saltado: t > 29, clic: clic > 0
     };
   });
@@ -51,11 +63,11 @@ async function probar(navegador, activo) {
 (async () => {
   const n = await chromium.launch();
   try {
-    const comun = { titulo: 'v1', normal: 'block', nulos: [null, 3], sinAnuncio: 1 };
+    const comun = { titulo: 'v1', normal: 'block', nulos: [null, 3], sinAnuncio: 1, nativa: true, ajeno: 1 };
     assert.deepStrictEqual(await probar(n, true), { inicial: 0, red: 0, texto: 0, anidado: 0,
-      hueco: 'none', saltado: true, clic: true, ...comun });
+      hueco: 'none', saltado: true, clic: true, lista: limpia, ...comun });
     assert.deepStrictEqual(await probar(n, false), { inicial: 3, red: 3, texto: 3, anidado: 1,
-      hueco: 'block', saltado: false, clic: false, ...comun });
+      hueco: 'block', saltado: false, clic: false, lista, ...comun });
     console.log('bloqueo.js: encendido y apagado OK');
   } finally { await n.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

@@ -36,7 +36,7 @@ Guía completa (concepto, rutas, paso a paso, verificación y troubleshooting):
 
 ## bloqueador_youtube: YouTube sin anuncios en Android
 
-**Neon Block** es una app para Android 9 o superior que abre YouTube y quita los anuncios, con un interruptor para encenderlo o apagarlo. No usa VPN, así que convive con Tailscale. En la app oficial de YouTube salta y silencia los anuncios mediante el servicio de accesibilidad, pero no los elimina.
+**Neon Block** es una app para Android 9 o superior que abre YouTube y quita los anuncios, con un interruptor para encenderlo o apagarlo. No usa VPN, así que convive con Tailscale. En la app oficial de YouTube salta y silencia los anuncios mediante el servicio de accesibilidad, pero no los elimina. En las demás apps y webs bloquea con el DNS privado de Android.
 
 - App: [`bloqueador_youtube/NeonBlock.apk`](bloqueador_youtube/NeonBlock.apk)
 - Guía: [`docs/GUIA_NEON_BLOCK.md`](docs/GUIA_NEON_BLOCK.md) (también en PDF y ODT)

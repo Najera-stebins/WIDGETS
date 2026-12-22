@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.widgets.neonblock"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="1.2">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34" />
-    <!-- Unico permiso: acceder a internet para cargar YouTube. -->
+    <!-- Acceder a internet para cargar YouTube. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Solo se concede con adb; sin el, el DNS privado se pone a mano. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <!-- Para el boton que abre la app oficial. -->
     <queries>
         <package android:name="com.google.android.youtube" />

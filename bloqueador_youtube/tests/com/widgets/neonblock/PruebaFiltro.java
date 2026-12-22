@@ -41,6 +41,16 @@ public class PruebaFiltro {
         igual(false, Filtro.esTextoSaltar("Como saltar anuncios en YouTube"));
         igual(false, Filtro.esTextoSaltar("Saltar"));
         igual(false, Filtro.esTextoSaltar(null));
+        igual(true, Filtro.esTextoSaltar("Omitir encuesta"));
+
+        igual(true, Filtro.esAnuncioEnMarcha("Patrocinado · 0:15"));
+        igual(true, Filtro.esAnuncioEnMarcha("Patrocinado 1 de 2 · 0:15"));
+        igual(true, Filtro.esAnuncioEnMarcha("Anuncio 1 de 2 • 1:05"));
+        igual(true, Filtro.esAnuncioEnMarcha("Sponsored 1 of 2 · 0:05"));
+        igual(false, Filtro.esAnuncioEnMarcha("Patrocinado"));
+        igual(false, Filtro.esAnuncioEnMarcha("Anuncio de Navidad 3:20"));
+        igual(false, Filtro.esAnuncioEnMarcha("0:15"));
+        igual(false, Filtro.esAnuncioEnMarcha(null));
         System.out.println("Filtro: " + hechas + " comprobaciones OK");
     }
 }
