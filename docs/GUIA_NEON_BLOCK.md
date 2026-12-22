@@ -16,7 +16,7 @@ Imagina que YouTube es un camión de reparto que trae en la misma caja tu paquet
 | Quitar anuncios al ver YouTube dentro de Neon Block | Sí, es su función |
 | Saltar y silenciar anuncios en la app oficial de YouTube | Sí, con el permiso de accesibilidad (apartado 3.3) |
 | Eliminar del todo los anuncios de la app oficial | No: Android no deja que una app modifique otra. Los que no se pueden saltar se ven, sin sonido |
-| Quitar anuncios en otras apps y webs | Sí, la mayoría, con el DNS privado (apartado 3.5). No los que comparten servidor con el contenido |
+| Quitar anuncios en otras apps y webs | Sí, la mayoría, con el DNS privado (apartado 3.6). No los que comparten servidor con el contenido |
 | Quitar el patrocinio que el creador graba en su vídeo | No: forma parte del vídeo |
 | Convivir con Tailscale | Sí: no usa VPN |
 
@@ -84,11 +84,23 @@ El interruptor vale tanto para Neon Block como para la app oficial.
 
 El permiso de accesibilidad es potente, porque permite leer la pantalla y pulsar en ella. En `accesibilidad.xml`, `packageNames` limita los avisos a `com.google.android.youtube`, y el servicio comprueba que YouTube está en primer plano antes de actuar. No guarda ni envía nada.
 
-## 3.4 Enviar un vídeo desde la app oficial
+## 3.4 Iniciar sesión con tu cuenta
+
+1. En Neon Block toca **Iniciar sesión**.
+2. Arriba, en lugar de NEON//BLOCK, debe poner `accounts.google.com`. Es la página oficial de Google: si pone otra cosa, no escribas la contraseña.
+3. Escribe tu correo y contraseña y confirma la verificación en dos pasos si la tienes.
+4. Al volver a YouTube, el botón pone **Cuenta: ON** y tienes tus suscripciones, historial y listas.
+5. Para salir, toca **Cuenta: ON → Cerrar sesión**.
+
+Neon Block no lee ni guarda la contraseña. La sesión queda en cookies dentro de los datos privados de la app, igual que en un navegador, y no se incluye en copias de seguridad.
+
+Google suele rechazar el acceso desde navegadores integrados en apps. Por eso Neon Block se identifica como un Chrome normal, pero Google puede cambiar sus comprobaciones y volver a rechazarlo. Usar un bloqueador va contra las condiciones de YouTube, así que hay un riesgo para la cuenta. Si te preocupa, usa una secundaria.
+
+## 3.5 Enviar un vídeo desde la app oficial
 
 Para verlo sin ningún anuncio. En YouTube: **Compartir → Más → Neon Block**. El vídeo se abre sin anuncios.
 
-## 3.5 Bloquear anuncios en las demás apps y webs
+## 3.6 Bloquear anuncios en las demás apps y webs
 
 Usa el **DNS privado** de Android, que no ocupa el hueco de la VPN. El DNS es la agenda que traduce nombres a direcciones: esta agenda no tiene apuntados los números de las empresas de publicidad.
 
@@ -132,7 +144,7 @@ adb shell pm grant com.widgets.neonblock android.permission.WRITE_SECURE_SETTING
 
 `dns.adguard-dns.com` es el servidor público de AdGuard, que verá los nombres de los dominios que consultas. Si con Tailscale deja de funcionar el nombre de un equipo, conéctate por su IP.
 
-## 3.6 Cómo funciona por dentro
+## 3.7 Cómo funciona por dentro
 
 `bloqueo.js` actúa en tres capas:
 
@@ -146,7 +158,7 @@ En la app oficial, `ServicioYouTube.java` busca el botón de saltar y el contado
 
 La app pide `INTERNET` y, solo si lo activas, el servicio de accesibilidad.
 
-## 3.7 Compilar (opcional, en Ubuntu 24.04)
+## 3.8 Compilar (opcional, en Ubuntu 24.04)
 
 ```bash
 sudo apt-get install -y default-jdk aapt apksigner zipalign dalvik-exchange curl
@@ -189,7 +201,7 @@ node bloqueador_youtube/tests/prueba_bloqueo.js
 
 Resultado esperado: `bloqueo.js: encendido y apagado OK`.
 
-**Estado de las pruebas:** el filtro pasa 34 comprobaciones y el script pasa las suyas en Chromium con una página que imita a YouTube. En el YouTube real, la portada, la búsqueda y la apertura de un vídeo se comportan igual con el bloqueo encendido y apagado, sin errores; el vídeo no llegó a reproducirse en ese entorno y no apareció ningún anuncio que bloquear. El servicio para la app oficial y el cambio de DNS solo se han compilado: faltan pruebas en un móvil.
+**Estado de las pruebas:** el filtro pasa 44 comprobaciones y el script pasa las suyas en Chromium con una página que imita a YouTube. En el YouTube real, la portada, la búsqueda y la apertura de un vídeo se comportan igual con el bloqueo encendido y apagado, sin errores; el vídeo no llegó a reproducirse en ese entorno y no apareció ningún anuncio que bloquear. El inicio de sesión, el servicio para la app oficial y el cambio de DNS solo se han compilado: faltan pruebas en un móvil.
 
 # 5. Errores comunes y troubleshooting
 
@@ -204,7 +216,8 @@ Resultado esperado: `bloqueo.js: encendido y apagado OK`.
 | `adb` responde `SecurityException` | Falta **Depuración USB (Ajustes de seguridad)** | Actívala y repite el paso 4 |
 | Vuelven a salir anuncios | YouTube cambió su código | Hay que actualizar `bloqueo.js` |
 | YouTube avisa de que usas un bloqueador | Detección de YouTube | Apaga el interruptor, o actualiza `bloqueo.js` |
-| Google no deja iniciar sesión | Google restringe el acceso desde navegadores integrados | Usa Neon Block sin sesión y envíale vídeos con **Compartir** |
+| Google dice que el navegador no es seguro | Google restringe el acceso desde navegadores integrados | Actualiza **Android System WebView** y reinténtalo. Si sigue, usa Neon Block sin sesión y envíale vídeos con **Compartir** |
+| Pide una llave de acceso y no avanza | El navegador integrado no admite llaves de acceso | Toca **Probar otro método** y usa la contraseña |
 | El vídeo se para al apagar la pantalla | La app se pausa en segundo plano | Es el comportamiento previsto |
 | Pantalla en blanco | WebView anticuado | Actualiza **Android System WebView** en Google Play |
 | `resources.arsc` al instalar tras compilar | Falta alinear el APK | Usa `compilar.sh`, que ya ejecuta `zipalign` |

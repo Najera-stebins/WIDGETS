@@ -51,6 +51,20 @@ public class PruebaFiltro {
         igual(false, Filtro.esAnuncioEnMarcha("Anuncio de Navidad 3:20"));
         igual(false, Filtro.esAnuncioEnMarcha("0:15"));
         igual(false, Filtro.esAnuncioEnMarcha(null));
+
+        igual(true, Filtro.seQuedaDentro("https", java.net.URI.create(Filtro.ACCESO).getHost()));
+        igual(true, Filtro.seQuedaDentro("https", "accounts.google.es"));
+        igual(true, Filtro.seQuedaDentro("https", "accounts.google.co.uk"));
+        igual(true, Filtro.seQuedaDentro("https", "accounts.youtube.com"));
+        igual(false, Filtro.seQuedaDentro("https", "accounts.google.malo.com"));
+        igual(false, Filtro.seQuedaDentro("https", "accounts-google.com"));
+        igual(true, Filtro.haySesion("PREF=a; LOGIN_INFO=x"));
+        igual(false, Filtro.haySesion("PREF=LOGIN_INFO=; VISITOR=1"));
+        igual(false, Filtro.haySesion(null));
+        igual("Mozilla/5.0 (Linux; Android 15; X Build/A) AppleWebKit/537.36 (KHTML, like Gecko) "
+            + "Chrome/143.0.0.0 Mobile Safari/537.36",
+            Filtro.agente("Mozilla/5.0 (Linux; Android 15; X Build/A; wv) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Version/4.0 Chrome/143.0.0.0 Mobile Safari/537.36"));
         System.out.println("Filtro: " + hechas + " comprobaciones OK");
     }
 }

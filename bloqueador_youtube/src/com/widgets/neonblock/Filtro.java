@@ -9,6 +9,15 @@ import java.util.regex.Pattern;
 final class Filtro {
     static final String INICIO = "https://m.youtube.com/";
 
+    /** Pagina oficial de acceso de Google; al terminar vuelve a YouTube. */
+    static final String ACCESO = "https://accounts.google.com/ServiceLogin?service=youtube"
+        + "&continue=https%3A%2F%2Fm.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue"
+        + "%26app%3Dm%26next%3D%252F";
+    /** El acceso pasa tambien por el dominio de cada pais, como accounts.google.es. */
+    private static final Pattern GOOGLE = Pattern.compile(
+        "(accounts|consent)\\.google\\.(com|[a-z]{2}|com?\\.[a-z]{2})"
+        + "|(myaccount|gds)\\.google\\.com");
+
     private static final String[] DOMINIOS_ANUNCIOS = {
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
         "adservice.google.com", "googletagservices.com",
@@ -31,6 +40,18 @@ final class Filtro {
     /** Texto completo del boton; no vale que un titulo contenga esas palabras. */
     static boolean esTextoSaltar(CharSequence texto) {
         return texto != null && SALTAR.matcher(texto.toString().trim()).matches();
+    }
+
+    /** cookies: las de youtube.com, "a=1; b=2". LOGIN_INFO solo existe con sesion iniciada. */
+    static boolean haySesion(String cookies) {
+        if (cookies == null) return false;
+        for (String c : cookies.split(";")) if (c.trim().startsWith("LOGIN_INFO=")) return true;
+        return false;
+    }
+
+    /** Google no deja iniciar sesion si el navegador se anuncia como integrado ("; wv"). */
+    static String agente(String original) {
+        return original.replace("; wv)", ")").replaceFirst(" Version/\\d+\\.\\d+", "");
     }
 
     static boolean esAnuncioEnMarcha(CharSequence texto) {
@@ -58,8 +79,7 @@ final class Filtro {
     /** Paginas que se quedan dentro de la app; el resto se abre en el navegador. */
     static boolean seQuedaDentro(String esquema, String host) {
         if (!"https".equals(esquema) || host == null) return false;
-        return esYouTube(host) || host.equals("accounts.google.com")
-            || host.equals("consent.google.com");
+        return esYouTube(host) || GOOGLE.matcher(host).matches();
     }
 
     /** Primer enlace de YouTube en un texto compartido, o null si no hay ninguno. */

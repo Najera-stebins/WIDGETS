@@ -27,6 +27,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -70,6 +71,8 @@ public class MainActivity extends Activity {
     private Switch interruptor;
     private Button oficial;
     private Button otras;
+    private Button cuenta;
+    private TextView titulo;
     private String script;
     /** true si el WebView ejecuta el script antes que la pagina. */
     private boolean scriptAlInicio;
@@ -115,10 +118,11 @@ public class MainActivity extends Activity {
         barra.setGravity(Gravity.CENTER_VERTICAL);
         barra.setPadding(dp(14), dp(4), dp(10), dp(4));
 
-        TextView titulo = new TextView(this);
+        titulo = new TextView(this);
         titulo.setText("NEON//BLOCK");
         titulo.setTextColor(CIAN);
         titulo.setTextSize(15);
+        titulo.setSingleLine(true);
         titulo.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         barra.addView(titulo, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -152,6 +156,14 @@ public class MainActivity extends Activity {
         LinearLayout fila = new LinearLayout(this);
         oficial = crearBoton(fila, 2f);
         otras = crearBoton(fila, 2f);
+        cuenta = crearBoton(fila, 1.5f);
+        cuenta.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (haySesion()) confirmarSalida();
+                else web.loadUrl(Filtro.ACCESO);
+            }
+        });
         Button info = crearBoton(fila, 1f);
         info.setText("Info");
         info.setOnClickListener(new View.OnClickListener() {
@@ -203,7 +215,33 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    private static boolean haySesion() {
+        return Filtro.haySesion(CookieManager.getInstance().getCookie(Filtro.INICIO));
+    }
+
+    private void confirmarSalida() {
+        new AlertDialog.Builder(this)
+            .setTitle("Cerrar sesi\u00f3n")
+            .setMessage("Se borrar\u00e1 tu cuenta de Neon Block. En el resto del m\u00f3vil no cambia nada.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Cerrar sesi\u00f3n", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface d, int cual) {
+                    CookieManager.getInstance().removeAllCookies(new ValueCallback<Boolean>() {
+                        @Override
+                        public void onReceiveValue(Boolean borradas) {
+                            CookieManager.getInstance().flush();
+                            pintarBotones();
+                            web.loadUrl(Filtro.INICIO);
+                        }
+                    });
+                }
+            })
+            .show();
+    }
+
     private void pintarBotones() {
+        cuenta.setText(haySesion() ? "Cuenta: ON" : "Iniciar sesi\u00f3n");
         oficial.setText(servicioActivado() ? "Abrir app YouTube" : "Activar en app YouTube");
         otras.setText(Dns.puesto(this) ? "Otras apps: ON" : "Otras apps: OFF");
     }
@@ -261,6 +299,7 @@ public class MainActivity extends Activity {
             + "\nBloqueo: " + (activo ? "ON" : "OFF")
             + "\nServicio en app YouTube: " + (servicioActivado() ? "ON" : "OFF")
             + "\nDNS en otras apps: " + (Dns.puesto(this) ? "ON" : "OFF")
+            + "\nSesi\u00f3n iniciada: " + (haySesion() ? "si" : "no")
             + "\nScript al inicio: " + (scriptAlInicio ? "si" : "no")
             + "\nAnuncios silenciados: " + p.getInt(Ajustes.SILENCIADOS, 0)
             + "\nAnuncios saltados: " + p.getInt(Ajustes.SALTADOS, 0)
@@ -317,6 +356,7 @@ public class MainActivity extends Activity {
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setUserAgentString(Filtro.agente(s.getUserAgentString()));
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
@@ -390,6 +430,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         web.onPause();
+        // Guarda ya la sesion, por si Android cierra la app en segundo plano.
+        CookieManager.getInstance().flush();
         super.onPause();
     }
 
@@ -452,9 +494,16 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageStarted(WebView v, String url, Bitmap icono) {
-            if (!scriptAlInicio && Filtro.esYouTube(Uri.parse(url).getHost())) {
-                v.evaluateJavascript(script, null);
-            }
+            String host = Uri.parse(url).getHost();
+            boolean enYouTube = Filtro.esYouTube(host);
+            // Fuera de YouTube se ve la direccion: asi se sabe donde se escribe la contrasena.
+            titulo.setText(enYouTube || host == null ? "NEON//BLOCK" : host);
+            if (!scriptAlInicio && enYouTube) v.evaluateJavascript(script, null);
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            pintarBotones();
         }
 
         @Override
