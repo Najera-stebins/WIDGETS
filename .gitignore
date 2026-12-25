@@ -5,3 +5,9 @@ __pycache__/
 bloqueador_youtube/build/
 *.jks
 *.idsig
+
+# Widget de voz: archivos que genera el comprobador
+widget_voz/*
+!widget_voz/widget.js
+!widget_voz/widget.json
+!widget_voz/look.json

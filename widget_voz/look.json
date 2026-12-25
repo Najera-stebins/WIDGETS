@@ -1,0 +1,7 @@
+{"level": 2, "use": "personal", "core": "the main control to ask by voice, the last question and its whole answer", "asked": "none", "theme": null, "manner": null, "play": false, "build": "word",
+ "ideas": [
+  {"name": "Speech plate", "body": "list; a speech bubble plate that holds the answer", "move": "plate", "holds": "the plate shows the last answer, the line above it the question", "own": false, "ground": "#1757AC #124486 #C4DCFF #11305A", "rows": "one sentence a row", "fit": 5},
+  {"name": "Big microphone", "body": "count; one large flat microphone beside the state", "move": "symbol", "holds": "the symbol is the control, the words beside it the last question", "own": false, "ground": "#0E5A4E #0A463D #BFEBDD #0B332D", "rows": "one sentence a row", "fit": 4},
+  {"name": "Two voices", "body": "split; two bands, one for each speaker", "move": "split", "holds": "upper band the question, lower band the answer", "own": false, "ground": "#4B3A9C #392B7A #D9D0FF #2A2158", "rows": "one sentence a row", "fit": 3},
+  {"name": "Quiet box", "body": "list; type and one box alone", "move": "level", "holds": "the box holds the answer, the title the question", "own": false, "ground": "#24507A #1B3E60 #CBE2F7 #17304A", "rows": "one sentence a row", "fit": 3, "calm": true}
+ ]}

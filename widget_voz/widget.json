@@ -1,0 +1,4 @@
+{"harness": "2.0", "platform": "android", "name": "Pregunta por voz", "prompt": "Crea un widget para el móvil para poder usarte por voz en mi móvil",
+ "look": {"level": 2, "style": "Big microphone", "move": "symbol", "idea": "One large microphone to ask, the answer beside it", "hero": "Pregunta por voz, then the answer", "archetype": "headline", "palette": "deep green ground, one yellow microphone plate", "type": "default, hero Bold"},
+ "hosts": [], "connector": null, "updates": [],
+ "input": {"action": "ask", "hint": "Dicta tu pregunta", "sample": "¿Qué es una máscara de subred?"}}
