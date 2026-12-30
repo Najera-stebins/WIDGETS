@@ -22,6 +22,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -37,6 +38,7 @@ public class MainActivity extends Activity {
     private static final int PICK = 1;
     private static final int SAVE = 2;
 
+    private static int crashes; // cierres seguidos del proceso web, se conserva entre recreate()
     private WebView web;
     private ValueCallback<Uri[]> picker;
     private byte[] pending;
@@ -126,6 +128,7 @@ public class MainActivity extends Activity {
         public void onPageFinished(WebView v, String url) {
             if (loaded) return;
             loaded = true;
+            crashes = 0;
             openTask();
         }
 
@@ -133,7 +136,17 @@ public class MainActivity extends Activity {
         public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             // Android puede cerrar el proceso web por falta de memoria: se reabre en vez de fallar.
             loaded = false;
-            recreate();
+            if (++crashes < 3) {
+                recreate();
+            } else {
+                // Si falla siempre, reiniciar sin fin no ayuda: se explica como arreglarlo.
+                crashes = 0;
+                TextView t = new TextView(MainActivity.this);
+                t.setText(R.string.webview_broken);
+                t.setTextSize(18);
+                t.setPadding(60, 160, 60, 60);
+                setContentView(t);
+            }
             return true;
         }
 

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Schedule Zaza</string>
+    <string name="webview_broken">Schedule Zaza no puede mostrar la agenda porque falla un componente de Android.\n\nActualiza «Android System WebView» y «Google Chrome» en Play Store y reinicia el móvil.\n\nTus tareas no se han borrado: no desinstales la app.</string>
     <color name="icon_bg">#111111</color>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@android:color/white</item>
