@@ -16,7 +16,7 @@ La app tiene dos piezas: la interfaz (HTML, CSS y JavaScript) es la agenda, y la
 | `app/src/main/assets/www/style.css` | Estética y temas |
 | `app/src/main/java/com/zaza/schedule/MainActivity.java` | Ventana, archivos y compartir |
 | `app/src/main/java/com/zaza/schedule/Reminders.java` | Alarmas y notificaciones |
-| `app/src/main/java/com/zaza/schedule/TodayWidget.java` | Widget con las tareas de hoy |
+| `app/src/main/java/com/zaza/schedule/TodayWidget.java` y `WidgetService.java` | Widget con las tareas de hoy |
 | `app/src/main/AndroidManifest.xml` | Permisos y componentes |
 | `tests/` y `app/src/test/` | Pruebas |
 | `keystore.properties` y `schedule-zaza.jks` | Firma. No se suben a Git |

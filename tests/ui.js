@@ -45,6 +45,7 @@ const srv = http.createServer((q, r) => { const f = path.join(W, q.url === '/' ?
   await p.evaluate(() => scrollTo(0, 0)); await touch('touchStart', 330, 400); await touch('touchMove', 200, 402); await touch('touchMove', 80, 402); await touch('touchEnd');
   a.equal(await day('2027-01-13').count(), 1); await p.getByLabel('Ir a hoy').tap(); a.equal(await day('2027-01-06').count(), 1);
   await p.getByLabel('Vista mensual').tap(); await shot('mes'); await p.getByLabel(/^20 de enero/).tap(); a.equal(await day('2027-01-20').locator('.task').count(), 1);
+  await p.getByLabel('Ir a hoy').tap(); a.equal(await p.evaluate(() => scrollY), 0); await shot('dia'); await p.evaluate(() => openDay('2027-01-20'));
   // copia, borrado y restauracion con adjunto
   await p.getByLabel('Menú').tap(); await shot('menu');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Guardar copia' }).tap()]); const file = await dl.path(), copy = fs.readFileSync(file);
@@ -58,7 +59,7 @@ const srv = http.createServer((q, r) => { const f = path.join(W, q.url === '/' ?
   await p.getByLabel('Menú').tap(); await imp('Restaurar copia', 'c.json', Buffer.from('{}')); await p.getByText('Ese archivo no es una copia válida').waitFor();
   await imp('Restaurar copia', 'c.json', copy); await p.getByRole('button', { name: 'Sustituir' }).tap(); await p.getByText('Copia restaurada').waitFor();
   const r = await st(); a.equal(r.cals.length, 1); a.equal(r.tasks.length, 7);
-  await p.reload(); a.equal((await st()).tasks.length, 7);
+  await p.reload(); a.equal((await st()).tasks.length, 7); await p.getByLabel('Vista semanal').tap();
   await p.getByRole('button', { name: 'Laboratorio de Apache', exact: true }).first().tap(); await s.getByRole('button', { name: 'Eliminar la serie' }).tap(); a.equal((await st()).tasks.length, 6);
   a.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   a.deepEqual(errs, []); console.log('Interfaz: todo correcto'); await b.close(); srv.close();

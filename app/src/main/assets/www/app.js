@@ -7,7 +7,7 @@ const COLORS = ['#ffd9d6', '#ffe8b8', '#fff6a8', '#d3f2c9', '#c8eef0', '#cfe0ff'
 const ACCENTS = ['#3b5bfd', '#e5484d', '#e07b00', '#189a5b', '#8e4ec6', '#0e8fb3'];
 const THEMES = { light: ['Claro', '#ffffff', 0], dark: ['Oscuro', '#141414', 1], crema: ['Crema', '#fbf6ea', 0], oceano: ['Océano', '#eef6fa', 0], bosque: ['Bosque', '#16211b', 1] };
 const MAXFILE = 10 * 1024 * 1024;
-const ICON = { left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', menu: 'M4 7h16M4 12h16M4 17h16', grid: 'M4 5h16v15H4zM4 10h16M10 10v10', list: 'M4 5h16v5H4zM4 14h16v5H4z', rep: 'M4 11a7 7 0 0 1 12-5l3 3M19 4v5h-5M20 13a7 7 0 0 1-12 5l-3-3M5 20v-5h5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', clip: 'M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7', x: 'M6 6l12 12M18 6L6 18', note: 'M5 6h14M5 11h14M5 16h8' };
+const ICON = { left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', menu: 'M4 7h16M4 12h16M4 17h16', rep: 'M4 11a7 7 0 0 1 12-5l3 3M19 4v5h-5M20 13a7 7 0 0 1-12 5l-3-3M5 20v-5h5', bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', clip: 'M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7', x: 'M6 6l12 12M18 6L6 18', note: 'M5 6h14M5 11h14M5 16h8' };
 
 function el(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -35,8 +35,8 @@ let S, broken = null;
 const rawState = (N && N.load()) || localStorage.getItem(KEY);
 try { S = rawState ? C.cleanState(JSON.parse(rawState)) : null; }
 catch (e) { broken = true; try { localStorage.setItem(KEY + '-danado', rawState); } catch (x) { /* sin espacio */ } }
-if (!S) S = { v: 1, cals: [{ id: 'c1', name: 'Personal' }], active: 'c1', tasks: [], settings: { theme: 'light', accent: null, roll: false } };
-let today = C.localYmd(new Date()), week = C.weekStart(today), view = 'week', monthRef = today, remTimer;
+if (!S) S = { v: 1, cals: [{ id: 'c1', name: 'Personal' }], active: 'c1', tasks: [], settings: { theme: 'light', accent: null, roll: false, view: 'week' } };
+let today = C.localYmd(new Date()), week = C.weekStart(today), view = S.settings.view, monthRef = today, dayRef = today, remTimer;
 
 function save() {
   $('#toast').hidden = true; // un cambio nuevo invalida el Deshacer anterior
@@ -110,20 +110,37 @@ function keepTyping(draw) {
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
 function render() {
-  const ref = view === 'week' ? C.add(week, 3) : monthRef;
+  const ref = view === 'week' ? C.add(week, 3) : view === 'day' ? dayRef : monthRef;
   const cal = S.cals.find(c => c.id === S.active);
   $('#head').replaceChildren(
     el('h1', {}, cap(MES[+ref.slice(5, 7) - 1]), el('small', {}, ref.slice(0, 4) + ' · ' + cal.name)),
     ib('left', 'Anterior', () => go(-1)),
     el('button', { class: 'ic', 'aria-label': 'Ir a hoy', onclick: goToday }, el('b', {}, 'Hoy')),
     ib('right', 'Siguiente', () => go(1)),
-    ib(view === 'week' ? 'grid' : 'list', view === 'week' ? 'Vista mensual' : 'Vista semanal', () => { if (view === 'week') { view = 'month'; monthRef = C.add(week, 3); } else { view = 'week'; } render(); scrollTo(0, 0); }),
-    ib('menu', 'Menú', menu));
-  keepTyping(() => $('#main').replaceChildren(...(view === 'week' ? weekView() : [monthView()])));
+    ib('menu', 'Menú', menu),
+    el('nav', { class: 'tabs' }, [['day', 'Día', 'Vista diaria'], ['week', 'Semana', 'Vista semanal'], ['month', 'Mes', 'Vista mensual']].map(([v, n, l]) =>
+      el('button', { class: view === v ? 'on' : '', 'aria-label': l, 'aria-pressed': String(view === v), onclick: () => setView(v) }, n))));
+  keepTyping(() => $('#main').replaceChildren(...(view === 'week' ? weekView() : view === 'day' ? dayView() : [monthView()])));
 }
-function go(n) { if (view === 'week') week = C.add(week, 7 * n); else monthRef = C.addMonths(monthRef.slice(0, 8) + '01', n); render(); scrollTo(0, 0); }
-function goToday() { week = C.weekStart(today); monthRef = today; render(); scrollDay(today); }
-function scrollDay(d) { const e = document.querySelector('[data-d="' + d + '"]'); if (e) scrollTo(0, e.offsetTop - $('#head').offsetHeight - 6); }
+// La pestaña elegida se recuerda; tocar un dia en la semana o el mes solo lo abre de paso.
+function setView(v) {
+  if (v === view) return;
+  if (v === 'day') { if (view === 'month') dayRef = monthRef.slice(0, 7) === today.slice(0, 7) ? today : monthRef.slice(0, 8) + '01'; else dayRef = week === C.weekStart(today) ? today : week; week = C.weekStart(dayRef); }
+  if (v === 'week' && view === 'month' && monthRef.slice(0, 7) !== C.add(week, 3).slice(0, 7)) week = C.weekStart(monthRef.slice(0, 8) + '01');
+  if (v === 'month') monthRef = view === 'day' ? dayRef : C.add(week, 3);
+  view = v; S.settings.view = v; save(); render(); scrollTo(0, 0); if (v === 'week' && week === C.weekStart(today)) scrollDay(today);
+}
+function openDay(d) { view = 'day'; dayRef = d; week = C.weekStart(d); render(); scrollTo(0, 0); }
+function dayView() {
+  const strip = []; for (let i = 0; i < 7; i++) {
+    const d = C.add(week, i), n = C.forDay(S.tasks, S.active, d).filter(t => !C.isDone(t, d, t.rep)).length;
+    strip.push(el('button', { class: (d === dayRef ? 'on' : '') + (d === today ? ' now' : ''), 'aria-label': 'Ver ' + DIA[i] + ' ' + (+d.slice(8)), onclick: () => openDay(d) }, el('small', {}, DIA[i]), el('b', {}, +d.slice(8)), el('i', { class: n ? 'has' : '' })));
+  }
+  return [el('div', { class: 'strip' }, strip), daySec(dayRef, 12)];
+}
+function go(n) { if (view === 'week') week = C.add(week, 7 * n); else if (view === 'day') { dayRef = C.add(dayRef, n); week = C.weekStart(dayRef); } else monthRef = C.addMonths(monthRef.slice(0, 8) + '01', n); render(); scrollTo(0, 0); }
+function goToday() { week = C.weekStart(today); monthRef = dayRef = today; render(); scrollDay(today); }
+function scrollDay(d) { if (view !== 'week') return scrollTo(0, 0); const e = document.querySelector('[data-d="' + d + '"]'); if (e) scrollTo(0, e.offsetTop - $('#head').offsetHeight - 6); }
 function weekView() {
   const days = []; for (let i = 0; i < 7; i++) days.push(daySec(C.add(week, i), i > 4 ? 3 : 5));
   return [el('div', { class: 'week' }, days), daySec(null, 6)];
@@ -141,7 +158,7 @@ function daySec(d, lines) {
   inp.addEventListener('blur', () => { if (!inp.dead && inp.value.trim()) setTimeout(addIt, 120); }); // deja terminar el toque que quito el foco
   const blanks = Math.max(0, lines - list.length - 1);
   return el('section', { class: 'day' + (d === today ? ' today' : d && d < today ? ' past' : ''), 'data-d': d || '' },
-    el('div', { class: 'dh' }, d ? el('span', {}, +d.slice(8) + ' ' + MES[+d.slice(5, 7) - 1].slice(0, 3)) : el('span', {}, 'Algún día'), el('span', {}, d ? DIA[C.dow(d)] : '')),
+    el(d && view === 'week' ? 'button' : 'div', { class: 'dh', onclick: d && view === 'week' ? () => openDay(d) : null, 'aria-label': d && view === 'week' ? 'Abrir ' + DIA[C.dow(d)] + ' ' + (+d.slice(8)) : null }, d ? el('span', {}, +d.slice(8) + ' ' + MES[+d.slice(5, 7) - 1].slice(0, 3)) : el('span', {}, 'Algún día'), el('span', {}, d ? DIA[C.dow(d)] : '')),
     list.map(t => taskRow(t, d)),
     el('div', { class: 'row' }, inp),
     Array.from({ length: blanks }, () => el('div', { class: 'row', onclick: () => inp.focus({ preventScroll: true }) })));
@@ -161,7 +178,7 @@ function monthView() {
   for (let i = 0; i < 42; i++) {
     const d = C.add(start, i); if (i === 35 && d.slice(0, 7) !== first.slice(0, 7)) break;
     const l = C.forDay(S.tasks, S.active, d);
-    cells.push(el('button', { class: 'cell' + (d.slice(0, 7) !== first.slice(0, 7) ? ' out' : '') + (d === today ? ' now' : ''), 'aria-label': +d.slice(8) + ' de ' + MES[+d.slice(5, 7) - 1] + ', ' + l.length + ' tareas', onclick: () => { view = 'week'; week = C.weekStart(d); render(); scrollDay(d); } },
+    cells.push(el('button', { class: 'cell' + (d.slice(0, 7) !== first.slice(0, 7) ? ' out' : '') + (d === today ? ' now' : ''), 'aria-label': +d.slice(8) + ' de ' + MES[+d.slice(5, 7) - 1] + ', ' + l.length + ' tareas', onclick: () => openDay(d) },
       el('em', {}, +d.slice(8)), l.slice(0, 3).map(t => el('span', { class: C.isDone(t, d, t.rep) ? 'd' : '', style: t.color ? 'color:#111;background:' + t.color : null }, t.title)), l.length > 3 && el('small', {}, '+' + (l.length - 3))));
   }
   return el('div', { class: 'month' }, cells);
@@ -248,7 +265,7 @@ function closeSheet() {
 }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 // Lo llama Android al pulsar Atras. Devuelve false si la app debe salir.
-window.onBack = () => { if (closeSheet()) return true; if (view === 'month') { view = 'week'; render(); return true; } return false; };
+window.onBack = () => { if (closeSheet()) return true; if (view !== S.settings.view) { view = S.settings.view; render(); scrollTo(0, 0); return true; } return false; };
 
 function taskSheet(id, d) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -335,6 +352,7 @@ function menu() {
       item('Hacerlo cada día: ' + (g.roll ? 'activado' : 'desactivado'), () => { g.roll = !g.roll; save(); if (g.roll) autoRoll(); draw(); }),
       N && [el('h3', {}, 'Avisos'), !N.notificationsEnabled() && el('p', { class: 'hint red' }, 'Las notificaciones están bloqueadas: no recibirás recordatorios.'),
         item('Enviar aviso de prueba', () => { if (N.notificationsEnabled()) N.testNotification(); else N.requestNotifications(); }), item('Ajustes de notificaciones', () => N.openSettings('notifications')), item('Ajustes de batería de la app', () => N.openSettings('app'))],
+      N && [el('h3', {}, 'Widget'), item('Añadir widget a la pantalla de inicio', () => { closeSheet(); if (!N.addWidget()) widgetHelp(); }), item('No aparece: cómo añadirlo a mano', widgetHelp)],
       el('h3', {}, 'Tema'), el('div', { class: 'chips' }, Object.keys(THEMES).map(k => el('button', { class: 'chip' + (g.theme === k ? ' on' : ''), onclick: () => { g.theme = k; save(); applyTheme(); draw(); } }, THEMES[k][0]))),
       el('h3', {}, 'Color principal'), el('div', { class: 'chips' }, ACCENTS.map(c => swatch(c, g.accent === c, () => { g.accent = c; save(); applyTheme(); draw(); })), custom(g.accent && !ACCENTS.includes(g.accent) ? g.accent : null, v => { g.accent = v; save(); applyTheme(); draw(); })),
       el('h3', {}, 'Compartir y sincronizar'),
@@ -347,6 +365,13 @@ function menu() {
       el('p', { class: 'hint' }, 'Los datos están solo en este móvil. Si desinstalas la app se borran: guarda una copia antes.'),
       el('button', { class: 'btn', onclick: closeSheet }, 'Listo')];
   });
+}
+function widgetHelp() {
+  sheet(() => [el('h2', {}, 'Añadir el widget a mano'),
+    el('ol', { class: 'steps' }, ['Mantén pulsado un hueco vacío de la pantalla de inicio.', 'Toca Widgets.', 'Busca Schedule Zaza y arrastra Hoy a la pantalla.', 'Para cambiar su tamaño, mantenlo pulsado y tira de los bordes.'].map(x => el('li', {}, x))),
+    el('p', { class: 'hint' }, 'En Xiaomi, Redmi y POCO, para añadirlo desde la app hay que permitir antes Accesos directos en la pantalla de inicio, en los permisos de la app.'),
+    el('button', { class: 'chip', onclick: () => N.openSettings('app') }, 'Abrir permisos de la app'),
+    el('button', { class: 'btn', onclick: closeSheet }, 'Listo')]);
 }
 function calSheet(c) {
   const n = S.tasks.filter(t => t.cal === c.id).length;
@@ -367,7 +392,9 @@ function searchSheet() {
 // La usan la busqueda y Android al tocar una notificacion.
 window.openTask = (id, d) => {
   const t = S.tasks.find(x => x.id === id); closeSheet(); if (!t) return goToday();
-  S.active = t.cal; save(); view = 'week'; if (C.isDate(d)) week = C.weekStart(d); render(); scrollDay(C.isDate(d) ? d : '');
+  S.active = t.cal; save();
+  if (C.isDate(d)) return openDay(d);
+  view = 'week'; render(); scrollDay('');
 };
 function rollOver(l) { l.forEach(t => { moveTask(t, t.date, today); }); }
 function autoRoll() { const l = S.settings.roll ? C.overdue(S.tasks, today) : []; if (l.length) { rollOver(l); save(); } }
@@ -407,7 +434,7 @@ async function restore(f) {
     el('button', { class: 'chip', style: 'margin-top:12px', onclick: closeSheet }, 'Cancelar')]);
 }
 
-function tick() { const t = C.localYmd(new Date()); if (t !== today) { const cur = week === C.weekStart(today); today = t; if (cur) week = C.weekStart(t); autoRoll(); syncReminders(); if ($('#sheet').hidden) render(); } }
+function tick() { const t = C.localYmd(new Date()); if (t !== today) { const cur = week === C.weekStart(today); if (dayRef === today) dayRef = t; today = t; if (cur) week = C.weekStart(view === 'day' ? dayRef : t); autoRoll(); syncReminders(); if ($('#sheet').hidden) render(); } }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) tick();
   else { const f = document.activeElement; if (f && f.flush) f.flush(); else if (f && f.closest('#sheet')) f.blur(); } // Android puede cerrar la app sin avisar

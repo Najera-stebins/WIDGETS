@@ -2,7 +2,9 @@ package com.zaza.schedule;
 
 import android.Manifest;
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -236,6 +238,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setWidget(String json) {
             TodayWidget.save(getApplicationContext(), json);
+        }
+
+        /** Devuelve false si la pantalla de inicio no permite anadir widgets desde una app. */
+        @JavascriptInterface
+        public boolean addWidget() {
+            AppWidgetManager m = getSystemService(AppWidgetManager.class);
+            return m != null && m.isRequestPinAppWidgetSupported()
+                    && m.requestPinAppWidget(new ComponentName(MainActivity.this, TodayWidget.class), null, null);
         }
 
         @JavascriptInterface

@@ -65,9 +65,9 @@ public class RemindersTest {
 
     @Test
     public void textoDelWidget() {
-        assertEquals("A\nB", TodayWidget.text("{\"2027-01-06\":[\"A\",\"B\"]}", "2027-01-06"));
-        assertEquals("Nada pendiente", TodayWidget.text("{\"2027-01-06\":[]}", "2027-01-06"));
-        assertEquals("Abre la app para actualizar", TodayWidget.text("{}", "2027-01-06"));
+        assertEquals(java.util.Arrays.asList("A", "B"), TodayWidget.items("{\"2027-01-06\":[\"A\",\"B\"]}", "2027-01-06"));
+        assertEquals(java.util.Collections.singletonList("Nada pendiente"), TodayWidget.items("{\"2027-01-06\":[]}", "2027-01-06"));
+        assertEquals(java.util.Collections.singletonList("Abre la app para actualizar"), TodayWidget.items("{}", "2027-01-06"));
     }
 
     @Test

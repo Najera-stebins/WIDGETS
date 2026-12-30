@@ -13,13 +13,11 @@
         android:textColor="#3B5BFD"
         android:textSize="16sp"
         android:textStyle="bold" />
-    <TextView
+    <ListView
         android:id="@+id/tasks"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:ellipsize="end"
-        android:lineSpacingExtra="5dp"
-        android:paddingTop="8dp"
-        android:textColor="#111111"
-        android:textSize="14sp" />
+        android:layout_marginTop="6dp"
+        android:divider="#E6E6E6"
+        android:dividerHeight="1dp" />
 </LinearLayout>

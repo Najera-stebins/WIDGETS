@@ -6,9 +6,13 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.widget.RemoteViews;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -19,6 +23,7 @@ public class TodayWidget extends AppWidgetProvider {
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         m.updateAppWidget(ids, views(c));
+        m.notifyAppWidgetViewDataChanged(ids, R.id.tasks);
     }
 
     static void save(Context c, String json) {
@@ -29,19 +34,26 @@ public class TodayWidget extends AppWidgetProvider {
     static void refresh(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         if (m == null) return; // moviles sin soporte de widgets
-        m.updateAppWidget(new ComponentName(c, TodayWidget.class), views(c));
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, TodayWidget.class));
+        if (ids.length == 0) return;
+        m.updateAppWidget(ids, views(c));
+        m.notifyAppWidgetViewDataChanged(ids, R.id.tasks);
     }
 
-    static String text(String json, String day) {
+    static List<String> items(Context c) {
+        return items(c.getSharedPreferences("widget", Context.MODE_PRIVATE).getString("days", "{}"), LocalDate.now().toString());
+    }
+
+    static List<String> items(String json, String day) {
         try {
             JSONArray l = new JSONObject(json).optJSONArray(day);
-            if (l == null) return "Abre la app para actualizar";
-            if (l.length() == 0) return "Nada pendiente";
-            StringBuilder b = new StringBuilder();
-            for (int i = 0; i < l.length(); i++) b.append(i == 0 ? "" : "\n").append(l.getString(i));
-            return b.toString();
+            if (l == null) return Collections.singletonList("Abre la app para actualizar");
+            if (l.length() == 0) return Collections.singletonList("Nada pendiente");
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < l.length(); i++) out.add(l.getString(i));
+            return out;
         } catch (JSONException e) {
-            return "Abre la app para actualizar";
+            return Collections.singletonList("Abre la app para actualizar");
         }
     }
 
@@ -49,7 +61,10 @@ public class TodayWidget extends AppWidgetProvider {
         LocalDate d = LocalDate.now();
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         v.setTextViewText(R.id.day, d.format(DateTimeFormatter.ofPattern("EEE d MMM", new Locale("es"))));
-        v.setTextViewText(R.id.tasks, text(c.getSharedPreferences("widget", Context.MODE_PRIVATE).getString("days", "{}"), d.toString()));
+        v.setRemoteAdapter(R.id.tasks, new Intent(c, WidgetService.class));
+        // Las filas solo pueden completar este Intent, por eso debe ser modificable; el destino queda fijado.
+        v.setPendingIntentTemplate(R.id.tasks, PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)));
         v.setOnClickPendingIntent(R.id.root, PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE));
         return v;
     }

@@ -261,7 +261,7 @@
       };
     });
     const g = s.settings || {};
-    return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent), roll: g.roll === true } };
+    return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent), roll: g.roll === true, view: ['day', 'week', 'month'].includes(g.view) ? g.view : 'week' } };
   }
 
   const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, hasDays, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
