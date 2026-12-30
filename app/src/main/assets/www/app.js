@@ -106,13 +106,14 @@ function keepTyping(draw) {
   f.dead = true; draw();
   const n = document.querySelector('[data-d="' + d + '"] .new');
   if (n) { n.value = v; n.focus({ preventScroll: true }); n.setSelectionRange(at, at); }
+  else if (v.trim()) { S.tasks.push({ ...newTask(v.trim(), d || null), cal: f.cal }); save(); } // ese dia ya no esta en pantalla
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
 function render() {
   const ref = view === 'week' ? C.add(week, 3) : monthRef;
   const cal = S.cals.find(c => c.id === S.active);
   $('#head').replaceChildren(
-    el('h1', {}, cap(MES[+ref.slice(5, 7) - 1]) + ' ' + ref.slice(0, 4), el('small', {}, cal.name)),
+    el('h1', {}, cap(MES[+ref.slice(5, 7) - 1]), el('small', {}, ref.slice(0, 4) + ' · ' + cal.name)),
     ib('left', 'Anterior', () => go(-1)),
     el('button', { class: 'ic', 'aria-label': 'Ir a hoy', onclick: goToday }, el('b', {}, 'Hoy')),
     ib('right', 'Siguiente', () => go(1)),
@@ -134,8 +135,9 @@ function daySec(d, lines) {
     const v = inp.value.trim(); if (inp.dead || !v) return; inp.value = '';
     S.tasks.push(newTask(v, d)); commit();
   };
-  inp.flush = addIt;
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addIt(); } });
+  inp.addEventListener('beforeinput', e => { if (e.inputType === 'insertLineBreak') { e.preventDefault(); addIt(); } }); // algunos teclados no envian la tecla Intro
+  inp.flush = addIt; inp.cal = S.active;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addIt(); } });
   inp.addEventListener('blur', () => { if (!inp.dead && inp.value.trim()) setTimeout(addIt, 120); }); // deja terminar el toque que quito el foco
   const blanks = Math.max(0, lines - list.length - 1);
   return el('section', { class: 'day' + (d === today ? ' today' : d && d < today ? ' past' : ''), 'data-d': d || '' },
@@ -166,13 +168,14 @@ function monthView() {
 }
 
 /* ---------- Mover y arrastrar ---------- */
+function dropEmpty(t) { if (!C.hasDays(t)) S.tasks = S.tasks.filter(x => x !== t); }
 function moveTask(t, from, to, beforeId) {
   let m = t;
   if (t.rep && to !== from) { // mover una repeticion la separa de la serie
     m = JSON.parse(JSON.stringify(t));
     Object.assign(m, { id: C.uid(), uid: null, rep: null, skip: [], done: C.isDone(t, from, t.rep), doneDates: [], date: to });
     m.subs.forEach(s => { s.done = C.isDone(s, from, true); s.doneDates = []; });
-    t.skip.push(from); S.tasks.push(m);
+    t.skip.push(from); S.tasks.push(m); dropEmpty(t);
   } else if (!t.rep) m.date = to;
   if (!m.date) { m.time = null; m.remind = null; }
   const list = C.forDay(S.tasks, m.cal, to).filter(x => x !== m);
@@ -256,7 +259,7 @@ function taskSheet(id, d) {
     title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
     const move = to => { cur = moveTask(t, day, to); day = to; up(); };
     const chip = (txt, on, fn) => el('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(!!on), onclick: fn }, txt);
-    const setRep = r => {
+    const setRep = (r, wait) => {
       if (!r) { t.done = done; t.subs.forEach(s => { s.done = C.isDone(s, day, !!t.rep); s.doneDates = []; }); t.rep = null; t.doneDates = []; t.skip = []; t.date = day; }
       else {
         const was = !!t.rep;
@@ -264,13 +267,15 @@ function taskSheet(id, d) {
         if (!was) { t.doneDates = t.done ? [day] : []; t.done = false; t.subs.forEach(s => { s.doneDates = s.done ? [day] : []; s.done = false; }); C.alignStart(t); day = t.date; }
         else { C.alignStart(t); if (!C.occurs(t, day)) day = t.date; }
       }
-      up();
+      if (!wait) return up();
+      // Redibujar ahora anularia el toque que ha quitado el foco al campo.
+      const s = $('#sheet'), panel = s.firstChild; save(); setTimeout(() => { if (!s.hidden && s.firstChild === panel) draw(); }, 200);
     };
     const r = t.rep;
     const late = () => { if (t.remind != null && !t.rep && day && !C.reminders([t], new Date()).length && !t.done) toast('Esa hora ya ha pasado: no habrá aviso'); };
     const subIn = el('input', { class: 'f', placeholder: 'Añadir subtarea', enterKeyHint: 'enter', maxLength: 300 });
     const addSub = () => { const v = subIn.value.trim(); if (!v) return false; subIn.value = ''; t.subs.push({ id: C.uid(), t: v, done: false, doneDates: [] }); save(); return true; };
-    subIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (addSub()) { draw(); $('#sheet input[placeholder="Añadir subtarea"]').focus(); } } });
+    subIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (addSub()) { draw(); $('#sheet input[placeholder="Añadir subtarea"]').focus(); } } });
     subIn.addEventListener('blur', () => { if (subIn.isConnected && addSub()) setTimeout(() => { if (!$('#sheet').hidden) draw(); }, 120); });
     return [
       el('div', { class: 'top' + (done ? ' on' : '') }, title, el('button', { class: 'ck', 'aria-label': 'Completada', onclick: () => { C.setDone(t, day, t.rep, !done); up(); } }, el('i'))),
@@ -285,7 +290,7 @@ function taskSheet(id, d) {
       day && [el('h3', {}, 'Repetir'),
         el('div', { class: 'chips' }, [[null, 'Nunca'], ['day', 'Día'], ['week', 'Semana'], ['month', 'Mes'], ['year', 'Año']].map(([f, n]) => chip(n, f ? r && r.freq === f : !r, () => { if (f ? !r || r.freq !== f : r) setRep(f && { freq: f, n: 1, days: f === 'week' ? [C.dow(day)] : [], until: r ? r.until : null }); }))),
         r && el('div', { class: 'two' },
-          el('div', {}, el('h3', {}, 'Cada cuántos'), el('input', { class: 'f', type: 'number', min: 1, max: 999, value: r.n, 'aria-label': 'Intervalo', onchange: e => setRep({ ...r, n: Math.min(999, Math.max(1, Math.floor(+e.target.value) || 1)) }) })),
+          el('div', {}, el('h3', {}, 'Cada cuántos'), el('input', { class: 'f', type: 'number', min: 1, max: 999, value: r.n, 'aria-label': 'Intervalo', onchange: e => setRep({ ...r, n: Math.min(999, Math.max(1, Math.floor(+e.target.value) || 1)) }, true) })),
           el('div', {}, el('h3', {}, 'Hasta'), el('input', { class: 'f', type: 'date', min: t.date, value: r.until || '', 'aria-label': 'Repetir hasta', onchange: e => { const v = e.target.value; setRep({ ...r, until: C.isDate(v) ? (v < t.date ? t.date : v) : null }); } }))),
         r && r.freq === 'week' && el('div', { class: 'chips', style: 'margin-top:12px' }, DIA.map((n, i) => chip(n, r.days.includes(i), () => { const l = r.days.includes(i) ? r.days.filter(x => x !== i) : [...r.days, i]; if (l.length) setRep({ ...r, days: l }); })))],
       el('h3', {}, 'Color'),
@@ -300,7 +305,7 @@ function taskSheet(id, d) {
       el('div', { class: 'chips', style: 'margin-top:24px' },
         el('button', { class: 'chip', onclick: () => { closeSheet(); undoable('Tarea duplicada', () => {
           const c = JSON.parse(JSON.stringify(t)); Object.assign(c, { id: C.uid(), uid: null, done: false, doneDates: [], order: newTask('', null).order }); c.subs.forEach(s => Object.assign(s, { id: C.uid(), done: false, doneDates: [] })); S.tasks.push(c); }); } }, 'Duplicar'),
-        r && el('button', { class: 'chip red', onclick: () => { closeSheet(); undoable('Día eliminado', () => { S.tasks.find(x => x.id === t.id).skip.push(day); }); } }, 'Eliminar este día'),
+        r && el('button', { class: 'chip red', onclick: () => { closeSheet(); undoable('Día eliminado', () => { t.skip.push(day); dropEmpty(t); }); } }, 'Eliminar este día'),
         el('button', { class: 'chip red', onclick: () => { closeSheet(); undoable('Tarea eliminada', () => { S.tasks = S.tasks.filter(x => x.id !== t.id); }); } }, r ? 'Eliminar la serie' : 'Eliminar')),
       el('button', { class: 'btn', onclick: closeSheet }, 'Listo')];
   });

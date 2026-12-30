@@ -47,3 +47,13 @@ test('copia de seguridad invalida', () => {
   const s = C.cleanState({ cals: [{ id: 'c' }], tasks: [{ id: 1, title: 'x', cal: 'no', date: '2026-02-31', color: 'red', time: '99:99' }] });
   a.equal(s.tasks[0].cal, 'c'); a.equal(s.tasks[0].date, null); a.equal(s.tasks[0].color, null); a.equal(s.tasks[0].time, null);
 });
+test('cambiar los dias de una serie quincenal no la deja sin inicio', () => {
+  const t = T({ date: '2027-01-06', rep: { freq: 'week', n: 2, days: [0] } }); C.alignStart(t);
+  a.equal(t.date, '2027-01-18'); a.ok(C.occurs(t, t.date));
+  const u = T({ date: '2027-01-06', rep: { freq: 'week', n: 1, days: [0], until: '2027-01-08' } }); C.alignStart(u); a.ok(C.occurs(u, u.date));
+});
+test('ICS: zona horaria de otro pais y evento de varios dias', () => {
+  const r = C.fromICS('BEGIN:VEVENT\r\nDTSTART;TZID=Asia/Tokyo:20270106T090000\r\nSUMMARY:A\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20270106\r\nDTEND;VALUE=DATE:20270109\r\nSUMMARY:B\r\nEND:VEVENT');
+  const d = new Date(Date.UTC(2027, 0, 6, 0, 0)); a.equal(r.tasks[0].time, String(d.getHours()).padStart(2, '0') + ':00');
+  a.deepEqual(occ(r.tasks[1], '2027-01-04', 9), ['2027-01-06', '2027-01-07', '2027-01-08']);
+});

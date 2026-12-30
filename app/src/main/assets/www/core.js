@@ -48,9 +48,16 @@
   // Si el inicio no cae en los dias elegidos, se adelanta a la primera repeticion real.
   function alignStart(t) {
     if (!t.rep || !t.date) return;
-    for (let i = 0, d = t.date; i < 7; i++, d = add(d, 1)) {
-      if (matches(t.rep, t.date, d)) { t.date = d; return; }
-    }
+    const find = () => { for (let i = 0, d = t.date; i <= 7 * (t.rep.n || 1) + 7; i++, d = add(d, 1)) if (matches(t.rep, t.date, d)) return d; };
+    let d = find();
+    if (!d) { t.rep.until = null; d = find(); } // la fecha de fin dejaba la serie sin ningun dia
+    if (d) t.date = d;
+  }
+  // Falso cuando se han quitado todos los dias de una serie con final.
+  function hasDays(t) {
+    if (!t.rep || !t.rep.until) return true;
+    for (let d = t.date; d <= t.rep.until; d = add(d, 1)) if (occurs(t, d)) return true;
+    return false;
   }
   const forDay = (tasks, cal, d) => tasks.filter(t => t.cal === cal && (d === null ? !t.date : occurs(t, d))).sort((a, b) => a.order - b.order);
 
@@ -139,6 +146,18 @@
     L.push('END:VCALENDAR');
     return L.map(fold).join('\r\n') + '\r\n';
   }
+  // Hora de otra zona (TZID) pasada a la del movil. Si la zona no se reconoce se deja como esta.
+  function fromZone(x, tz) {
+    if (!x || !x.time || !tz) return x;
+    try {
+      const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+      const want = toMs(x.date) + (+x.time.slice(0, 2) * 60 + +x.time.slice(3)) * 60000;
+      const off = ms => { const p = {}; f.formatToParts(ms).forEach(k => { p[k.type] = +k.value; }); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - ms; };
+      let ms = want - off(want); ms = want - off(ms);
+      const d = new Date(ms);
+      return { date: localYmd(d), time: pad(d.getHours()) + ':' + pad(d.getMinutes()) };
+    } catch (e) { return x; }
+  }
   function icsDate(v) {
     const m = /^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?/.exec(v.trim());
     if (!m) return null;
@@ -186,7 +205,7 @@
       if (line === 'END:VEVENT') { events.push(e); e = null; continue; }
       const m = /^([A-Z-]+)((?:;[^=:;]+=(?:"[^"]*"|[^:;]*))*):(.*)$/i.exec(line);
       if (!m) continue;
-      const k = m[1].toUpperCase(), v = m[3];
+      const k = m[1].toUpperCase(), v = m[3], z = /;TZID="?([^";]+)/i.exec(m[2]), tz = z && z[1];
       if (alarm) {
         const a = /^-P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?)?$/.exec(v);
         if (k === 'TRIGGER' && a) e.remind = (+a[1] || 0) * 10080 + (+a[2] || 0) * 1440 + (+a[3] || 0) * 60 + (+a[4] || 0);
@@ -194,17 +213,21 @@
       } else if (k === 'SUMMARY') e.title = unesc(v);
       else if (k === 'DESCRIPTION') e.notes = unesc(v);
       else if (k === 'UID') e.uid = v;
-      else if (k === 'DTSTART') e.start = icsDate(v);
+      else if (k === 'DTSTART') { e.raw = icsDate(v); e.start = fromZone(e.raw, tz); }
+      else if (k === 'DTEND') e.end = icsDate(v);
       else if (k === 'RRULE') e.rule = v;
       else if (k === 'STATUS') e.status = v;
-      else if (k === 'RECURRENCE-ID') e.rid = icsDate(v);
-      else if (k === 'EXDATE') v.split(',').forEach(x => { const d = icsDate(x); if (d) e.ex.push(d.date); });
+      else if (k === 'RECURRENCE-ID') e.rid = fromZone(icsDate(v), tz);
+      else if (k === 'EXDATE') v.split(',').forEach(x => { const d = fromZone(icsDate(x), tz); if (d) e.ex.push(d.date); });
     }
     const tasks = [], byUid = {}; let simplified = 0;
     for (const ev of events) {
       if (!ev.start || ev.rid || ev.status === 'CANCELLED') continue;
       const t = { uid: ev.uid || null, date: ev.start.date, time: ev.start.time, title: ev.title || 'Sin título', notes: ev.notes || '', rep: null, skip: ev.ex, remind: ev.start.time && ev.remind != null ? ev.remind : null };
-      if (ev.rule) { t.rep = parseRule(ev.rule, t.date); if (!t.rep) simplified++; }
+      if (ev.rule) { t.rep = parseRule(ev.rule, t.date); if (!t.rep) simplified++;
+        // Si el cambio de zona mueve el evento de dia, se mueven tambien los dias de la semana.
+        else { const k = diff(ev.raw.date, t.date); t.rep.days = t.rep.days.map(x => (x + k + 7) % 7); } }
+      else if (!t.time && ev.end && diff(t.date, ev.end.date) > 1) t.rep = { freq: 'day', n: 1, days: [], until: add(ev.end.date, -1) }; // varios dias; DTEND no se incluye
       if (ev.uid) byUid[ev.uid] = t;
       tasks.push(t);
     }
@@ -241,6 +264,6 @@
     return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent), roll: g.roll === true } };
   }
 
-  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
+  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, hasDays, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

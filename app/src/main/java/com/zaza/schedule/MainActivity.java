@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
     private void openTask() {
         String task = getIntent().getStringExtra("task");
         String day = getIntent().getStringExtra("day");
+        // Al volver desde Recientes Android repite el Intent antiguo: no hay que saltar otra vez a esa tarea.
+        if ((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         if (task == null || task.isEmpty()) return;
         getIntent().removeExtra("task");
         web.evaluateJavascript("openTask(" + JSONObject.quote(task) + "," + JSONObject.quote(day) + ")", null);
