@@ -70,3 +70,4 @@ select.f option{background:#fff;color:#111}
 .big{max-width:100%;display:block;margin:auto}
 #toast{position:fixed;left:16px;right:16px;bottom:20px;z-index:40;background:var(--fg);color:var(--bg);border-radius:10px;padding:13px 16px;display:flex;justify-content:space-between;gap:14px;max-width:520px;margin:auto}
 #toast button{font-weight:700;text-decoration:underline}
+@media print{header .ic,#toast,#sheet,.row:not(.task){display:none!important}header{position:static}:root{--bg:#fff!important;--fg:#111!important;--line:#ddd!important}.day{break-inside:avoid;margin-bottom:14px}.past .dh{opacity:1}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}

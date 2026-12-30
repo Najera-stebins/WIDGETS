@@ -31,19 +31,26 @@ const ib = (n, label, fn) => el('button', { class: 'ic', 'aria-label': label, on
 /* ---------- Datos ---------- */
 const KEY = 'schedule-zaza';
 let S, broken = null;
-try { const raw = localStorage.getItem(KEY); S = raw ? C.cleanState(JSON.parse(raw)) : null; }
-catch (e) { broken = localStorage.getItem(KEY); localStorage.setItem(KEY + '-danado', broken); }
-if (!S) S = { v: 1, cals: [{ id: 'c1', name: 'Personal' }], active: 'c1', tasks: [], settings: { theme: 'light', accent: null } };
+// En Android los datos van a un archivo propio: localStorage tarda segundos en llegar al disco y se perderian cambios.
+const rawState = (N && N.load()) || localStorage.getItem(KEY);
+try { S = rawState ? C.cleanState(JSON.parse(rawState)) : null; }
+catch (e) { broken = true; try { localStorage.setItem(KEY + '-danado', rawState); } catch (x) { /* sin espacio */ } }
+if (!S) S = { v: 1, cals: [{ id: 'c1', name: 'Personal' }], active: 'c1', tasks: [], settings: { theme: 'light', accent: null, roll: false } };
 let today = C.localYmd(new Date()), week = C.weekStart(today), view = 'week', monthRef = today, remTimer;
 
 function save() {
   $('#toast').hidden = true; // un cambio nuevo invalida el Deshacer anterior
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
-  catch (e) { toast('No queda espacio: el último cambio no se ha guardado'); return false; }
+  let ok = true;
+  try { const j = JSON.stringify(S); if (N) ok = N.store(j); else localStorage.setItem(KEY, j); } catch (e) { ok = false; }
+  if (!ok) { toast('No se ha podido guardar el último cambio. Comprueba el espacio libre'); return false; }
   clearTimeout(remTimer); remTimer = setTimeout(syncReminders, 250);
   return true;
 }
-function syncReminders() { if (N) N.setReminders(JSON.stringify(C.reminders(S.tasks, new Date()))); }
+function syncReminders() {
+  clearTimeout(remTimer); if (!N) return;
+  N.setReminders(JSON.stringify(C.reminders(S.tasks, new Date())));
+  N.setWidget(JSON.stringify(C.agenda(S.tasks, today)));
+}
 function commit() { save(); render(); }
 function undoable(msg, fn) {
   const before = JSON.stringify(S); fn(); commit();
@@ -91,6 +98,15 @@ function applyTheme() {
   document.documentElement.style.setProperty('--accent', g.accent || (THEMES[t][2] ? '#8ea2ff' : '#3b5bfd'));
   if (N) N.setBars(THEMES[t][1], !!THEMES[t][2]);
 }
+// Al redibujar se conserva el texto a medio escribir y el foco, para que no se cierre el teclado.
+function keepTyping(draw) {
+  const f = document.activeElement, on = f && f.classList.contains('new');
+  if (!on) return draw();
+  const d = f.closest('.day').dataset.d, v = f.value, at = f.selectionStart;
+  f.dead = true; draw();
+  const n = document.querySelector('[data-d="' + d + '"] .new');
+  if (n) { n.value = v; n.focus({ preventScroll: true }); n.setSelectionRange(at, at); }
+}
 const cap = s => s[0].toUpperCase() + s.slice(1);
 function render() {
   const ref = view === 'week' ? C.add(week, 3) : monthRef;
@@ -102,7 +118,7 @@ function render() {
     ib('right', 'Siguiente', () => go(1)),
     ib(view === 'week' ? 'grid' : 'list', view === 'week' ? 'Vista mensual' : 'Vista semanal', () => { if (view === 'week') { view = 'month'; monthRef = C.add(week, 3); } else { view = 'week'; } render(); scrollTo(0, 0); }),
     ib('menu', 'Menú', menu));
-  $('#main').replaceChildren(...(view === 'week' ? weekView() : [monthView()]));
+  keepTyping(() => $('#main').replaceChildren(...(view === 'week' ? weekView() : [monthView()])));
 }
 function go(n) { if (view === 'week') week = C.add(week, 7 * n); else monthRef = C.addMonths(monthRef.slice(0, 8) + '01', n); render(); scrollTo(0, 0); }
 function goToday() { week = C.weekStart(today); monthRef = today; render(); scrollDay(today); }
@@ -113,15 +129,14 @@ function weekView() {
 }
 function daySec(d, lines) {
   const list = C.forDay(S.tasks, S.active, d);
-  const inp = el('input', { class: 'new', enterKeyHint: 'next', maxLength: 500, 'aria-label': 'Nueva tarea ' + (d || 'algún día'), autocomplete: 'off' });
-  let closed = false;
-  const addIt = again => {
-    const v = inp.value.trim(); if (closed || !v) return; closed = true;
+  const inp = el('input', { class: 'new', enterKeyHint: 'enter', maxLength: 500, 'aria-label': 'Nueva tarea ' + (d || 'algún día'), autocomplete: 'off' });
+  const addIt = () => {
+    const v = inp.value.trim(); if (inp.dead || !v) return; inp.value = '';
     S.tasks.push(newTask(v, d)); commit();
-    if (again) { const n = document.querySelector('[data-d="' + (d || '') + '"] .new'); if (n) n.focus({ preventScroll: true }); }
   };
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addIt(true); } });
-  inp.addEventListener('blur', () => { if (inp.value.trim()) setTimeout(() => addIt(false), 120); }); // deja terminar el toque que quito el foco
+  inp.flush = addIt;
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addIt(); } });
+  inp.addEventListener('blur', () => { if (!inp.dead && inp.value.trim()) setTimeout(addIt, 120); }); // deja terminar el toque que quito el foco
   const blanks = Math.max(0, lines - list.length - 1);
   return el('section', { class: 'day' + (d === today ? ' today' : d && d < today ? ' past' : ''), 'data-d': d || '' },
     el('div', { class: 'dh' }, d ? el('span', {}, +d.slice(8) + ' ' + MES[+d.slice(5, 7) - 1].slice(0, 3)) : el('span', {}, 'Algún día'), el('span', {}, d ? DIA[C.dow(d)] : '')),
@@ -213,7 +228,13 @@ $('#main').addEventListener('touchend', e => {
 let onClose = null;
 function sheet(build, closing) {
   onClose = closing || null; const s = $('#sheet');
-  const draw = () => { const old = s.querySelector('.panel'), top = old ? old.scrollTop : 0; s.replaceChildren(el('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true' }, build(draw))); s.firstChild.scrollTop = top; };
+  const draw = () => { const old = s.querySelector('.panel'), top = old ? old.scrollTop : 0;
+    const f = document.activeElement, txt = old && old.contains(f) && (f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && ['text', 'search'].includes(f.type)));
+    const name = e => e.getAttribute('aria-label') || e.placeholder, same = () => [...s.querySelectorAll('input,textarea')].filter(e => name(e) === name(f));
+    const i = txt ? same().indexOf(f) : -1, at = txt ? f.selectionStart : 0, v = txt ? f.value : '';
+    s.replaceChildren(el('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true' }, build(draw))); s.firstChild.scrollTop = top;
+    const n = i >= 0 && same()[i]; if (n) { n.value = v; n.focus({ preventScroll: true }); n.setSelectionRange(at, at); }
+  };
   s.replaceChildren(); s.hidden = false; document.body.style.overflow = 'hidden'; draw();
 }
 function closeSheet() {
@@ -246,7 +267,8 @@ function taskSheet(id, d) {
       up();
     };
     const r = t.rep;
-    const subIn = el('input', { class: 'f', placeholder: 'Añadir subtarea', enterKeyHint: 'next', maxLength: 300 });
+    const late = () => { if (t.remind != null && !t.rep && day && !C.reminders([t], new Date()).length && !t.done) toast('Esa hora ya ha pasado: no habrá aviso'); };
+    const subIn = el('input', { class: 'f', placeholder: 'Añadir subtarea', enterKeyHint: 'enter', maxLength: 300 });
     const addSub = () => { const v = subIn.value.trim(); if (!v) return false; subIn.value = ''; t.subs.push({ id: C.uid(), t: v, done: false, doneDates: [] }); save(); return true; };
     subIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (addSub()) { draw(); $('#sheet input[placeholder="Añadir subtarea"]').focus(); } } });
     subIn.addEventListener('blur', () => { if (subIn.isConnected && addSub()) setTimeout(() => { if (!$('#sheet').hidden) draw(); }, 120); });
@@ -257,8 +279,8 @@ function taskSheet(id, d) {
       el('input', { class: 'f', type: 'date', value: day || '', 'aria-label': 'Fecha', onchange: e => { if (C.isDate(e.target.value) && e.target.value !== day) move(e.target.value); else draw(); } }),
       el('div', { class: 'chips', style: 'margin-top:10px' }, chip('Hoy', day === today, () => day !== today && move(today)), chip('Mañana', day === C.add(today, 1), () => day !== C.add(today, 1) && move(C.add(today, 1))), day && chip('+1 semana', false, () => move(C.add(day, 7))), chip('Algún día', !day, () => day && move(null))),
       day && el('div', { class: 'two' },
-        el('div', {}, el('h3', {}, 'Hora'), el('input', { class: 'f', type: 'time', value: t.time || '', 'aria-label': 'Hora', onchange: e => { t.time = e.target.value.slice(0, 5) || null; if (!t.time) t.remind = null; up(); } })),
-        el('div', {}, el('h3', {}, 'Recordatorio'), el('select', { class: 'f', 'aria-label': 'Recordatorio', onchange: e => { const v = e.target.value; t.remind = v === '' ? null : +v; if (v !== '' && !t.time) t.time = '09:00'; if (v !== '' && N) N.requestNotifications(); up(); } },
+        el('div', {}, el('h3', {}, 'Hora'), el('input', { class: 'f', type: 'time', value: t.time || '', 'aria-label': 'Hora', onchange: e => { t.time = e.target.value.slice(0, 5) || null; if (!t.time) t.remind = null; up(); late(); } })),
+        el('div', {}, el('h3', {}, 'Recordatorio'), el('select', { class: 'f', 'aria-label': 'Recordatorio', onchange: e => { const v = e.target.value; t.remind = v === '' ? null : +v; if (v !== '' && !t.time) t.time = '09:00'; if (v !== '' && N) N.requestNotifications(); up(); late(); } },
           [['', 'Ninguno'], [0, 'A la hora'], [5, '5 min antes'], [15, '15 min antes'], [30, '30 min antes'], [60, '1 hora antes'], [1440, '1 día antes']].concat(t.remind != null && ![0, 5, 15, 30, 60, 1440].includes(t.remind) ? [[t.remind, t.remind + ' min antes']] : []).map(o => el('option', { value: String(o[0]), selected: String(t.remind ?? '') === String(o[0]) }, o[1]))))),
       day && [el('h3', {}, 'Repetir'),
         el('div', { class: 'chips' }, [[null, 'Nunca'], ['day', 'Día'], ['week', 'Semana'], ['month', 'Mes'], ['year', 'Año']].map(([f, n]) => chip(n, f ? r && r.freq === f : !r, () => { if (f ? !r || r.freq !== f : r) setRep(f && { freq: f, n: 1, days: f === 'week' ? [C.dow(day)] : [], until: r ? r.until : null }); }))),
@@ -276,6 +298,8 @@ function taskSheet(id, d) {
       el('button', { class: 'chip', style: 'margin-top:10px', onclick: () => pick('', async b => { if (b.size > MAXFILE) return toast('El archivo supera los 10 MB'); try { const f = { id: C.uid(), name: b.name, type: b.type, size: b.size }; await files('readwrite', s => s.put(b, f.id)); t.files.push(f); up(); } catch (e) { toast('No se ha podido guardar el adjunto'); } }) }, 'Añadir archivo'),
       S.cals.length > 1 && [el('h3', {}, 'Calendario'), el('select', { class: 'f', 'aria-label': 'Calendario', onchange: e => { t.cal = e.target.value; save(); } }, S.cals.map(c => el('option', { value: c.id, selected: c.id === t.cal }, c.name)))],
       el('div', { class: 'chips', style: 'margin-top:24px' },
+        el('button', { class: 'chip', onclick: () => { closeSheet(); undoable('Tarea duplicada', () => {
+          const c = JSON.parse(JSON.stringify(t)); Object.assign(c, { id: C.uid(), uid: null, done: false, doneDates: [], order: newTask('', null).order }); c.subs.forEach(s => Object.assign(s, { id: C.uid(), done: false, doneDates: [] })); S.tasks.push(c); }); } }, 'Duplicar'),
         r && el('button', { class: 'chip red', onclick: () => { closeSheet(); undoable('Día eliminado', () => { S.tasks.find(x => x.id === t.id).skip.push(day); }); } }, 'Eliminar este día'),
         el('button', { class: 'chip red', onclick: () => { closeSheet(); undoable('Tarea eliminada', () => { S.tasks = S.tasks.filter(x => x.id !== t.id); }); } }, r ? 'Eliminar la serie' : 'Eliminar')),
       el('button', { class: 'btn', onclick: closeSheet }, 'Listo')];
@@ -293,17 +317,24 @@ async function openFile(f, back) {
 function menu() {
   sheet(draw => {
     const g = S.settings, item = (n, fn) => el('div', { class: 'li' }, el('button', { class: 'g', onclick: fn }, n));
-    const inp = el('input', { class: 'f', placeholder: 'Nuevo calendario', maxLength: 60 });
+    const inp = el('input', { class: 'f', placeholder: 'Nuevo calendario', enterKeyHint: 'enter', maxLength: 60 });
     const addCal = () => { const v = inp.value.trim(); if (!v) return; const c = { id: C.uid(), name: v }; S.cals.push(c); S.active = c.id; save(); draw(); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') addCal(); });
     return [el('h2', {}, 'Schedule Zaza'),
+      item('Buscar tareas', searchSheet),
       el('h3', {}, 'Calendarios'),
       S.cals.map(c => el('div', { class: 'li' + (c.id === S.active ? ' on' : '') }, el('button', { class: 'g', onclick: () => { S.active = c.id; save(); closeSheet(); } }, c.name), el('button', { class: 'hint', onclick: () => calSheet(c) }, 'Editar'))),
       el('div', { class: 'li' }, inp, el('button', { class: 'chip', onclick: addCal }, 'Crear')),
+      el('h3', {}, 'Tareas pendientes'),
+      item('Pasar pendientes a hoy', () => { const l = C.overdue(S.tasks, today).filter(t => t.cal === S.active); closeSheet(); if (!l.length) return toast('No hay tareas pendientes de días anteriores'); undoable(l.length + (l.length === 1 ? ' tarea pasada a hoy' : ' tareas pasadas a hoy'), () => rollOver(l)); goToday(); }),
+      item('Hacerlo cada día: ' + (g.roll ? 'activado' : 'desactivado'), () => { g.roll = !g.roll; save(); if (g.roll) autoRoll(); draw(); }),
+      N && [el('h3', {}, 'Avisos'), !N.notificationsEnabled() && el('p', { class: 'hint red' }, 'Las notificaciones están bloqueadas: no recibirás recordatorios.'),
+        item('Enviar aviso de prueba', () => { if (N.notificationsEnabled()) N.testNotification(); else N.requestNotifications(); }), item('Ajustes de notificaciones', () => N.openSettings('notifications')), item('Ajustes de batería de la app', () => N.openSettings('app'))],
       el('h3', {}, 'Tema'), el('div', { class: 'chips' }, Object.keys(THEMES).map(k => el('button', { class: 'chip' + (g.theme === k ? ' on' : ''), onclick: () => { g.theme = k; save(); applyTheme(); draw(); } }, THEMES[k][0]))),
       el('h3', {}, 'Color principal'), el('div', { class: 'chips' }, ACCENTS.map(c => swatch(c, g.accent === c, () => { g.accent = c; save(); applyTheme(); draw(); })), custom(g.accent && !ACCENTS.includes(g.accent) ? g.accent : null, v => { g.accent = v; save(); applyTheme(); draw(); })),
       el('h3', {}, 'Compartir y sincronizar'),
       item('Compartir esta semana', shareWeek),
+      item('Imprimir o guardar en PDF', () => { closeSheet(); setTimeout(() => N ? N.print() : window.print(), 200); }),
       item('Exportar calendario (.ics)', () => saveOut('schedule-zaza.ics', new Blob([C.toICS(S.tasks.filter(t => t.cal === S.active))], { type: 'text/calendar' }))),
       item('Importar calendario (.ics)', () => pick('.ics,text/calendar', importIcs)),
       el('h3', {}, 'Copia de seguridad'),
@@ -318,6 +349,24 @@ function calSheet(c) {
     S.cals.length > 1 && el('button', { class: 'chip red', style: 'margin-top:20px', onclick: () => { closeSheet(); undoable('Calendario eliminado', () => { S.cals = S.cals.filter(x => x.id !== c.id); S.tasks = S.tasks.filter(t => t.cal !== c.id); if (S.active === c.id) S.active = S.cals[0].id; }); } }, 'Eliminar con sus ' + n + ' tareas'),
     el('button', { class: 'btn', onclick: () => menu() }, 'Listo')]);
 }
+function searchSheet() {
+  sheet(() => {
+    const res = el('div'), q = el('input', { class: 'f', placeholder: 'Buscar tareas', enterKeyHint: 'search', oninput: () => {
+      const l = C.search(S.tasks, q.value);
+      res.replaceChildren(...(l.length ? l.slice(0, 100).map(t => { const d = C.nextDate(t, today); return el('div', { class: 'li' }, el('button', { class: 'g', onclick: () => { closeSheet(); openTask(t.id, d); } }, t.title, el('div', { class: 'hint', style: 'margin:0' }, (d ? d.split('-').reverse().join('/') : 'Algún día') + ' · ' + S.cals.find(c => c.id === t.cal).name))); }) : q.value.trim() ? [el('p', { class: 'hint' }, 'Sin resultados')] : []));
+    } });
+    setTimeout(() => q.focus(), 50);
+    return [el('h2', {}, 'Buscar'), q, res, el('button', { class: 'btn', onclick: closeSheet }, 'Cerrar')];
+  });
+}
+// La usan la busqueda y Android al tocar una notificacion.
+window.openTask = (id, d) => {
+  const t = S.tasks.find(x => x.id === id); closeSheet(); if (!t) return goToday();
+  S.active = t.cal; save(); view = 'week'; if (C.isDate(d)) week = C.weekStart(d); render(); scrollDay(C.isDate(d) ? d : '');
+};
+function rollOver(l) { l.forEach(t => { moveTask(t, t.date, today); }); }
+function autoRoll() { const l = S.settings.roll ? C.overdue(S.tasks, today) : []; if (l.length) { rollOver(l); save(); } }
+window.onNotifications = ok => { if (!ok) toast('Sin permiso de notificaciones no habrá avisos', 'Ajustes', () => N.openSettings('notifications')); };
 function shareWeek() {
   let s = 'Semana del ' + week.split('-').reverse().join('/') + '\n';
   for (let i = 0; i < 7; i++) { const d = C.add(week, i), l = C.forDay(S.tasks, S.active, d); if (l.length) s += '\n' + DIA[i] + ' ' + (+d.slice(8)) + '\n' + l.map(t => (C.isDone(t, d, t.rep) ? '✓ ' : '- ') + (t.time ? t.time + ' ' : '') + t.title).join('\n') + '\n'; }
@@ -353,8 +402,12 @@ async function restore(f) {
     el('button', { class: 'chip', style: 'margin-top:12px', onclick: closeSheet }, 'Cancelar')]);
 }
 
-function tick() { const t = C.localYmd(new Date()); if (t !== today) { const cur = week === C.weekStart(today); today = t; if (cur) week = C.weekStart(t); if ($('#sheet').hidden) render(); } }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); syncReminders(); } });
+function tick() { const t = C.localYmd(new Date()); if (t !== today) { const cur = week === C.weekStart(today); today = t; if (cur) week = C.weekStart(t); autoRoll(); syncReminders(); if ($('#sheet').hidden) render(); } }
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) tick();
+  else { const f = document.activeElement; if (f && f.flush) f.flush(); else if (f && f.closest('#sheet')) f.blur(); } // Android puede cerrar la app sin avisar
+  syncReminders();
+});
 setInterval(tick, 30000);
-applyTheme(); render(); scrollDay(today); syncReminders(); cleanFiles().catch(() => {});
+applyTheme(); autoRoll(); render(); scrollDay(today); syncReminders(); cleanFiles().catch(() => {});
 if (broken) toast('No se han podido leer los datos guardados. Se ha conservado una copia interna.');

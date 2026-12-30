@@ -8,9 +8,13 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.print.PrintManager;
+import android.provider.Settings;
+import android.util.AtomicFile;
 import android.util.Base64;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -18,10 +22,14 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     // Origen ficticio: los archivos se sirven desde assets, sin red.
@@ -32,10 +40,13 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picker;
     private byte[] pending;
+    private boolean loaded;
+    private AtomicFile data;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        data = new AtomicFile(new File(getFilesDir(), "datos.json"));
         Reminders.createChannel(this);
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -48,6 +59,28 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Zaza");
         setContentView(web);
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        if (loaded) openTask();
+    }
+
+    /** Si la app se abrio desde una notificacion, muestra esa tarea. */
+    private void openTask() {
+        String task = getIntent().getStringExtra("task");
+        String day = getIntent().getStringExtra("day");
+        if (task == null || task.isEmpty()) return;
+        getIntent().removeExtra("task");
+        web.evaluateJavascript("openTask(" + JSONObject.quote(task) + "," + JSONObject.quote(day) + ")", null);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (loaded) web.evaluateJavascript("onNotifications(" + Reminders.enabled(this) + ")", null);
     }
 
     @Override
@@ -65,17 +98,17 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onActivityResult(int code, int result, Intent data) {
-        super.onActivityResult(code, result, data);
+    protected void onActivityResult(int code, int result, Intent reply) {
+        super.onActivityResult(code, result, reply);
         if (code == PICK && picker != null) {
-            picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, reply));
             picker = null;
         } else if (code == SAVE) {
             byte[] bytes = pending;
             pending = null;
             boolean ok = false;
-            if (result == RESULT_OK && data != null && data.getData() != null && bytes != null) {
-                try (OutputStream o = getContentResolver().openOutputStream(data.getData(), "wt")) {
+            if (result == RESULT_OK && reply != null && reply.getData() != null && bytes != null) {
+                try (OutputStream o = getContentResolver().openOutputStream(reply.getData(), "wt")) {
                     o.write(bytes);
                     ok = true;
                 } catch (IOException | RuntimeException e) {
@@ -87,6 +120,21 @@ public class MainActivity extends Activity {
     }
 
     private final class Client extends WebViewClient {
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            if (loaded) return;
+            loaded = true;
+            openTask();
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+            // Android puede cerrar el proceso web por falta de memoria: se reabre en vez de fallar.
+            loaded = false;
+            recreate();
+            return true;
+        }
+
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
@@ -141,7 +189,62 @@ public class MainActivity extends Activity {
         public void requestNotifications() {
             if (Build.VERSION.SDK_INT >= 33) {
                 runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 3));
+            } else if (!Reminders.enabled(MainActivity.this)) {
+                runOnUiThread(() -> web.evaluateJavascript("onNotifications(false)", null));
             }
+        }
+
+        @JavascriptInterface
+        public String load() {
+            try {
+                return new String(data.readFully(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                return ""; // primera ejecucion
+            }
+        }
+
+        // AtomicFile conserva la version anterior si el movil se apaga a mitad de la escritura.
+        @JavascriptInterface
+        public boolean store(String json) {
+            FileOutputStream o = null;
+            try {
+                o = data.startWrite();
+                o.write(json.getBytes(StandardCharsets.UTF_8));
+                data.finishWrite(o);
+                return true;
+            } catch (IOException e) {
+                if (o != null) data.failWrite(o);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void setWidget(String json) {
+            TodayWidget.save(getApplicationContext(), json);
+        }
+
+        @JavascriptInterface
+        public boolean notificationsEnabled() {
+            return Reminders.enabled(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void testNotification() {
+            Reminders.test(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void openSettings(String which) {
+            Intent i = "notifications".equals(which)
+                    ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null));
+            runOnUiThread(() -> startActivity(i));
+        }
+
+        @JavascriptInterface
+        public void print() {
+            runOnUiThread(() -> getSystemService(PrintManager.class)
+                    .print("Schedule Zaza", web.createPrintDocumentAdapter("schedule-zaza"), null));
         }
 
         @JavascriptInterface

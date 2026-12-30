@@ -9,5 +9,6 @@ public class ReminderReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         Reminders.fire(context);
+        TodayWidget.refresh(context);
     }
 }

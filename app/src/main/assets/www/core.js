@@ -64,10 +64,33 @@
         if (!occurs(t, d) || isDone(t, d, t.rep)) continue;
         const at = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8), +t.time.slice(0, 2), +t.time.slice(3) - t.remind);
         if (at <= now) continue;
-        out.push({ at: localYmd(at) + 'T' + pad(at.getHours()) + ':' + pad(at.getMinutes()), title: t.title, text: d.split('-').reverse().join('/') + ' ' + t.time });
+        out.push({ at: localYmd(at) + 'T' + pad(at.getHours()) + ':' + pad(at.getMinutes()), id: t.id, day: d, title: t.title, text: d.split('-').reverse().join('/') + ' ' + t.time });
       }
     }
     return out.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0).slice(0, cap);
+  }
+
+  // Tareas sueltas sin hacer de dias anteriores. Las repetidas no se tocan: ya vuelven solas.
+  const overdue = (tasks, today) => tasks.filter(t => t.date && t.date < today && !t.rep && !t.done);
+
+  // Pendientes de los proximos dias para el widget: { fecha: ['09:00 Titulo', ...] }
+  function agenda(tasks, today, n = 30) {
+    const out = {};
+    for (let i = 0, d = today; i < n; i++, d = add(d, 1)) {
+      out[d] = tasks.filter(t => occurs(t, d) && !isDone(t, d, t.rep)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.order - b.order).map(t => (t.time ? t.time + ' ' : '') + t.title);
+    }
+    return out;
+  }
+  // Fecha que interesa abrir: la propia o, si se repite, la proxima.
+  function nextDate(t, today) {
+    if (!t.rep || t.date >= today) return t.date;
+    for (let i = 0, d = today; i < 1500; i++, d = add(d, 1)) if (occurs(t, d)) return d;
+    return t.date;
+  }
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function search(tasks, q) {
+    q = plain(q.trim()); if (!q) return [];
+    return tasks.filter(t => plain([t.title, t.notes, ...t.subs.map(s => s.t)].join('\n')).includes(q)).sort((a, b) => (b.date || '0') < (a.date || '0') ? -1 : 1);
   }
 
   /* ---------- ICS ---------- */
@@ -215,9 +238,9 @@
       };
     });
     const g = s.settings || {};
-    return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent) } };
+    return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent), roll: g.roll === true } };
   }
 
-  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, forDay, reminders, toICS, fromICS, cleanState };
+  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

@@ -64,6 +64,13 @@ public class RemindersTest {
     }
 
     @Test
+    public void textoDelWidget() {
+        assertEquals("A\nB", TodayWidget.text("{\"2027-01-06\":[\"A\",\"B\"]}", "2027-01-06"));
+        assertEquals("Nada pendiente", TodayWidget.text("{\"2027-01-06\":[]}", "2027-01-06"));
+        assertEquals("Abre la app para actualizar", TodayWidget.text("{}", "2027-01-06"));
+    }
+
+    @Test
     public void laPantallaPrincipalArranca() {
         assertNotNull(Robolectric.buildActivity(MainActivity.class).setup().get());
     }

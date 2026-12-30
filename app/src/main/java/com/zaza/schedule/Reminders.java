@@ -76,9 +76,26 @@ final class Reminders {
                 new NotificationChannel(CHANNEL, "Recordatorios", NotificationManager.IMPORTANCE_HIGH));
     }
 
+    static boolean enabled(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = nm.getNotificationChannel(CHANNEL);
+        return nm.areNotificationsEnabled() && (ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE);
+    }
+
+    static void test(Context c) {
+        try {
+            show(c, new JSONObject().put("title", "Aviso de prueba").put("text", "Las notificaciones funcionan"));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static void show(Context c, JSONObject r) throws JSONException {
         createChannel(c);
-        PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        int id = r.toString().hashCode();
+        Intent i = new Intent(c, MainActivity.class).putExtra("task", r.optString("id")).putExtra("day", r.optString("day"));
+        // Cada aviso usa su propio codigo: con uno compartido todos abririan la misma tarea.
+        PendingIntent open = PendingIntent.getActivity(c, id, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_note)
                 .setContentTitle(r.getString("title"))
@@ -87,6 +104,6 @@ final class Reminders {
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build();
-        c.getSystemService(NotificationManager.class).notify(r.toString().hashCode(), n);
+        c.getSystemService(NotificationManager.class).notify(id, n);
     }
 }
