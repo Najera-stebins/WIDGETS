@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+// La clave de firma no esta en el repositorio. Sin ella solo se puede compilar assembleDebug.
+def keys = new Properties()
+def keysFile = rootProject.file('keystore.properties')
+if (keysFile.exists()) keysFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'com.zaza.schedule'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.zaza.schedule'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        if (keysFile.exists()) release {
+            storeFile rootProject.file(keys.storeFile)
+            storePassword keys.storePassword
+            keyAlias keys.keyAlias
+            keyPassword keys.storePassword
+        }
+    }
+    buildTypes { release { if (keysFile.exists()) signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+android.testOptions.unitTests.includeAndroidResources = true
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation('org.robolectric:robolectric:4.14.1') {
+        exclude group: 'org.robolectric', module: 'nativeruntime-dist-compat' // solo hace falta para graficos nativos
+    }
+}
