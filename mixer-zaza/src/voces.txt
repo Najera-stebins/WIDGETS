@@ -1,0 +1,106 @@
+# Nombre|categoría|tono (st)|formantes (st)|modo n/r/s|cadena de efectos
+Grave|Humana|-4|-3|n|
+Aguda|Humana|4|3|n|
+Más joven|Humana|3|2|n|eq:g4=3
+Más mayor|Humana|-2|-1|n|vibrato:f=6,depth=8;pasobajo:f=7000
+Anime|Personaje|7|4|n|eq:g4=4,g5=3;compresor:
+Princesa|Personaje|6|3.5|n|reverb:mix=12
+Niño travieso|Personaje|8|5|n|
+Gigante|Personaje|-8|-6|n|reverb:size=50,mix=15
+Ardilla|Personaje|12|9|n|
+Globo de helio|Personaje|9|8|n|eq:g1=-9
+Duende|Personaje|6|-2|n|vibrato:f=7,depth=12
+Abuelo|Personaje|-3|1|n|tremolo:f=7,depth=25;pasobajo:f=5000
+Bruja|Personaje|5|-3|n|vibrato:f=8,depth=20;distorsion:drive=10,mix=15
+Galán de cine|Personaje|-5|-2|n|compresor:;eq:g1=5
+Locutor|Personaje|-3|-1|n|compresor:thr=-26,ratio=5,make=6;eq:g1=4,g4=3
+Superhéroe|Personaje|-5|-4|n|saturador:drive=9;eq:g1=4
+Ratón|Criatura|14|10|n|
+Oso|Criatura|-9|-7|n|saturador:drive=12
+Dragón|Criatura|-10|-5|n|octava:mix=50;reverb:mix=20
+Ogro|Criatura|-7|-8|n|distorsion:drive=12,mix=25
+Troll|Criatura|-6|-10|n|
+Insecto|Criatura|10|6|n|anillo:f=180,mix=60
+Serpiente|Criatura|0|2|s|eq:g5=9
+Rana|Criatura|-4|6|n|tremolo:f=18,depth=60
+Lobo|Criatura|-7|-3|n|distorsion:drive=18,mix=35
+Dinosaurio|Criatura|-14|-9|n|octava:mix=60;distorsion:drive=10,mix=20
+Pájaro|Criatura|16|7|n|vibrato:f=10,depth=30
+Pez|Criatura|2|-2|n|pasobajo:f=900;vibrato:f=4,depth=60
+Gato|Criatura|9|3|n|vibrato:f=5,depth=25
+Vaca|Criatura|-9|-2|n|eq:g2=6
+Demonio|Terror|-9|-5|n|octava:mix=70;distorsion:drive=14,mix=25;reverb:mix=18
+Fantasma|Terror|0|0|n|vibrato:f=3,depth=35;reverb:size=95,mix=60
+Poseído|Terror|-5|-4|n|armonia:a=-12,b=1,mix=70
+Susurro oscuro|Terror|0|-5|s|reverb:size=80,mix=30
+Payaso siniestro|Terror|5|-4|n|coro:depth=90,mix=60
+Zombi|Terror|-6|-3|n|tremolo:f=11,depth=50;pasobajo:f=2500
+Asesino al teléfono|Terror|-6|-4|n|radio:lo=350,hi=3000,dirt=45
+Cripta|Terror|-3|-3|n|reverb:size=100,damp=80,mix=55
+Muñeca|Terror|8|6|n|coro:depth=60,mix=40;reverb:mix=25
+Bestia|Terror|-12|-8|n|distorsion:drive=22,mix=40
+Elfo|Fantasía|3|2|n|coro:mix=30;reverb:size=70,mix=25
+Hada|Fantasía|10|6|n|pingpong:ms=160,mix=30;reverb:mix=30
+Mago|Fantasía|-4|-2|n|reverb:size=85,mix=30;eco:ms=240,mix=15
+Enano|Fantasía|-3|3|n|eq:g2=6
+Dios del trueno|Fantasía|-8|-5|n|reverb:size=95,mix=40;eq:g1=8
+Árbol milenario|Fantasía|-11|-7|n|tremolo:f=4,depth=30
+Sirena|Fantasía|4|2|n|coro:depth=70,mix=50;reverb:size=90,mix=40
+Oráculo|Fantasía|0|0|n|armonia:a=-5,b=7,mix=60;reverb:size=90,mix=40
+Robot|Robot|0|0|r|
+Robot pequeño|Robot|0|6|r|eq:g4=5
+Robot gigante|Robot|0|-7|r|octava:mix=50
+Androide|Robot|0|0|n|vocoder:note=45,chord=0
+Androide femenino|Robot|0|3|n|vocoder:note=57,chord=1
+Robot averiado|Robot|0|0|r|bits:bits=5,div=12;tremolo:f=13,depth=70
+Autómata clásico|Robot|0|0|n|anillo:f=50,mix=80
+Alienígena|Ciencia ficción|4|-4|n|desplazador:f=70,mix=60
+Astronauta|Ciencia ficción|0|0|n|radio:lo=500,hi=2800,dirt=55
+Inteligencia de a bordo|Ciencia ficción|1|1|n|vocoder:note=52,chord=2,mix=45;reverb:mix=12
+Holograma|Ciencia ficción|2|1|n|flanger:f=0.8,fb=70;tremolo:f=16,depth=35
+Teléfono|Comunicaciones|0|0|n|radio:lo=350,hi=3300,dirt=15
+Teléfono antiguo|Comunicaciones|0|0|n|radio:lo=500,hi=2300,dirt=60
+Walkie-talkie|Comunicaciones|0|0|n|radio:lo=600,hi=2600,dirt=80;compresor:thr=-30,ratio=8
+Radio de los 40|Comunicaciones|0|0|n|radio:lo=250,hi=3800,dirt=35;vibrato:f=0.5,depth=10
+Megáfono|Comunicaciones|0|0|n|radio:lo=450,hi=4200,dirt=70;eco:ms=90,fb=15,mix=20
+Piloto|Comunicaciones|-1|0|n|radio:lo=400,hi=2900,dirt=50;limitador:ceil=-6
+Estación de tren|Comunicaciones|0|0|n|radio:lo=300,hi=4500,dirt=25;reverb:size=85,mix=40
+Interfono|Comunicaciones|0|0|n|radio:lo=700,hi=2500,dirt=45
+Videollamada mala|Comunicaciones|0|0|n|bits:bits=7,div=10;pasobajo:f=3400
+Submarino|Comunicaciones|0|0|n|pasobajo:f=1100;reverb:size=70,mix=30
+Satélite|Comunicaciones|0|0|n|radio:lo=450,hi=3000,dirt=30;eco:ms=480,fb=20,mix=20
+Pop star|Música|0|0|n|autotune:force=100;compresor:;reverb:mix=18
+Trap|Música|-2|0|n|autotune:scale=2;eco:ms=250,mix=20;reverb:mix=15
+Coro completo|Música|0|0|n|armonia:a=4,b=7,mix=70;coro:mix=40;reverb:mix=30
+Dúo a la octava|Música|0|0|n|octava:mix=80
+Disco|Música|0|0|n|vocoder:note=48,chord=2;coro:mix=40
+Funk|Música|0|0|n|vocoder:note=45,chord=3;phaser:mix=50
+Rock de estadio|Música|0|0|n|saturador:drive=12;eco:ms=380,mix=25;reverb:size=80,mix=25
+Lo-fi|Música|-1|0|n|pasobajo:f=3500;vibrato:f=0.7,depth=20;saturador:drive=10
+Cantante de jazz|Música|-2|-1|n|saturador:drive=5;reverb:size=45,mix=20
+Voz doblada|Música|0|0|n|duplicador:ms=24,mix=70
+Psicodélica|Música|0|0|n|phaser:f=0.3,fb=60;pingpong:ms=350,mix=40
+Dembow|Música|1|0|n|autotune:force=80;compresor:ratio=6;eq:g1=4,g5=4
+Cámara lenta|Comedia|-10|-10|n|
+Demasiado café|Comedia|7|1|n|tremolo:f=14,depth=40
+Pato|Comedia|6|-5|n|anillo:f=95,mix=35;eq:g3=8
+Dentro de un cubo|Comedia|0|0|n|flanger:f=0.05,fb=85,mix=60
+Resfriado|Comedia|-1|-2|n|pasobajo:f=1800;eq:g2=8
+Borracho|Comedia|-2|-1|n|vibrato:f=1.2,depth=90
+Marioneta|Comedia|7|-1|n|eq:g3=6
+Bebé gigante|Comedia|5|-6|n|
+Juguete sin pilas|Comedia|3|3|n|bits:bits=5,div=9;vibrato:f=1.5,depth=60
+Presentador histérico|Comedia|4|1|n|compresor:thr=-34,ratio=10,make=9;eq:g4=6
+Moderador anónimo|Comedia|-7|-6|n|pasobajo:f=5000
+Catedral|Ambiente|0|0|n|reverb:size=100,damp=30,mix=50
+Cueva|Ambiente|0|0|n|reverb:size=85,damp=70,mix=40;eco:ms=180,fb=40,mix=25
+Baño|Ambiente|0|0|n|reverb:size=35,damp=5,mix=40
+Bajo el agua|Ambiente|0|0|n|pasobajo:f=650;coro:f=0.4,depth=90,mix=60
+Estadio|Ambiente|0|0|n|eco:ms=420,fb=30,mix=35;reverb:size=80,mix=30
+Cañón|Ambiente|0|0|n|eco:ms=700,fb=50,mix=40
+Tras la pared|Ambiente|0|0|n|pasobajo:f=600
+Pasillo|Ambiente|0|0|n|reverb:size=55,damp=20,mix=35
+Sala vacía|Ambiente|0|0|n|reverb:size=65,damp=45,mix=28
+Sueño|Ambiente|0|0|n|pingpong:ms=430,fb=60,mix=35;reverb:size=95,mix=45
+Espacio|Ambiente|0|0|n|phaser:f=0.15,mix=60;reverb:size=100,mix=50
+Viento|Ambiente|0|0|s|phaser:f=0.2,fb=60;reverb:size=90,mix=40
