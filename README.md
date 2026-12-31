@@ -39,6 +39,7 @@ Para publicar una actualización hay que subir `versionCode` en `app/build.gradl
 - `node --test tests/*.test.js`: lógica.
 - `node tests/ui.js`: interfaz en Chromium (necesita Playwright).
 - `node tests/android.js`: teclado, guardado y avisos con un puente de Android simulado.
+- `node tests/fuzz.js`: usuario aleatorio, carga y repeticiones al azar.
 - `./gradlew testReleaseUnitTest`: alarmas y notificaciones. Pendiente de una primera ejecución: Maven Central limitó la descarga de Robolectric al crear el proyecto.
 - `apksigner verify --verbose app-release.apk`: firma.
 - `adb shell dumpsys alarm | grep zaza`: aviso programado en el móvil.

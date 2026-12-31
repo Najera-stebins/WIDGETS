@@ -10,7 +10,7 @@ const srv = http.createServer((q, r) => { const f = path.join(W, q.url === '/' ?
     await p.clock.install({ time: new Date('2027-01-06T10:00:00') });
     await p.addInitScript(() => {
       const log = window.calls = [], g = k => sessionStorage.getItem(k);
-      window.Zaza = new Proxy({ load: () => g('disk') || '', store: j => { sessionStorage.setItem('disk', j); return true; }, notificationsEnabled: () => g('notif') !== 'no' }, { get: (o, k) => (...a) => { log.push([k, ...a]); return o[k] && o[k](...a); } });
+      window.Zaza = new Proxy({ load: () => g('disk') || '', loadPrevious: () => g('prev') || '', store: j => { sessionStorage.setItem('disk', j); return true; }, notificationsEnabled: () => g('notif') !== 'no' }, { get: (o, k) => (...a) => { log.push([k, ...a]); return o[k] && o[k](...a); } });
     });
     if (init) await p.addInitScript(init);
     try {
@@ -61,6 +61,14 @@ const srv = http.createServer((q, r) => { const f = path.join(W, q.url === '/' ?
     await p.getByLabel('Vista semanal').tap(); await p.getByLabel('Abrir Jue 7').tap(); eq(await p.locator('.day').count(), 1); eq(await p.evaluate(() => onBack()), true); eq(await p.locator('.day').count(), 8); }, seed(X));
   await check('anadir widget, y ayuda si el movil no lo permite', async p => {
     await p.getByLabel('Menú').tap(); await p.getByRole('button', { name: 'Añadir widget a la pantalla de inicio' }).tap(); eq((await last(p, 'addWidget'))[0], 'addWidget'); await p.getByText('Añadir el widget a mano').waitFor(); });
+  const vis = l => l.evaluate(e => { const r = e.getBoundingClientRect(), h = document.querySelector('header').getBoundingClientRect().bottom; return r.bottom <= innerHeight && (r.top >= h || !!e.closest('#sheet')); });
+  await check('con el teclado abierto se ve siempre lo que escribes', async p => { await p.setViewportSize({ width: 412, height: 400 }); await neu(p, '2027-01-06').tap(); for (let i = 0; i < 9; i++) await add(p, '2027-01-06', 'n' + i); eq(await vis(neu(p, '2027-01-06')), true); });
+  await check('con el teclado abierto se ve la subtarea nueva', async p => { await p.setViewportSize({ width: 412, height: 400 }); await open(p); const q = p.getByPlaceholder('Añadir subtarea'); await q.tap(); for (let i = 0; i < 9; i++) { await p.keyboard.type('s' + i); await p.keyboard.press('Enter'); } eq(await vis(q), true); eq((await disk(p)).tasks[0].subs.length, 9); }, seed(X));
+  await check('un titulo largo se lee entero en el detalle', async p => { await p.locator('.task .tt').tap(); eq(await p.getByLabel('Título').evaluate(e => e.scrollHeight <= e.clientHeight + 1), true); await p.getByLabel('Notas').fill('l\n'.repeat(12)); eq(await p.getByLabel('Notas').evaluate(e => e.scrollHeight <= e.clientHeight + 1), true); }, seed([{ ...X[0], title: 'Configurar el servidor de correo con Postfix y Dovecot y comprobar los registros DNS del dominio' }]));
+  await check('datos danados: recupera la copia automatica', async p => { eq(await p.locator('.task').count(), 1); await p.getByText('copia automática').waitFor(); }, `sessionStorage.setItem('disk','{roto');sessionStorage.setItem('prev',${JSON.stringify(JSON.stringify({ cals: [{ id: 'c', name: 'P' }], tasks: X }))})`);
+  await check('arrastrar a un dia de la tira en la vista de dia', async p => {
+    await p.getByLabel('Vista diaria').tap(); const cdp = await p.context().newCDPSession(p), t = (type, q) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: q ? [q] : [] }), c = async l => { const r = await l.boundingBox(); return { x: r.x + 20, y: r.y + r.height / 2 }; };
+    const f = await c(p.locator('.task .tt')), g = await c(p.getByLabel('Ver Vie 8')); await t('touchStart', f); await p.clock.runFor(500); await t('touchMove', { x: f.x, y: f.y - 30 }); await t('touchMove', g); await t('touchEnd'); eq((await disk(p)).tasks[0].date, '2027-01-08'); }, seed(X));
   for (const w of [320, 360]) await check('la cabecera cabe en ' + w + ' px', async p => { await p.setViewportSize({ width: w, height: 700 }); await p.evaluate(() => { week = '2027-08-30'; render(); }); eq(await p.evaluate(() => { const h = document.querySelector('h1'); return h.scrollWidth <= h.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), true); });
   await b.close(); srv.close(); process.exit(bad ? 1 : 0);
 })();

@@ -34,7 +34,10 @@ let S, broken = null;
 // En Android los datos van a un archivo propio: localStorage tarda segundos en llegar al disco y se perderian cambios.
 const rawState = (N && N.load()) || localStorage.getItem(KEY);
 try { S = rawState ? C.cleanState(JSON.parse(rawState)) : null; }
-catch (e) { broken = true; try { localStorage.setItem(KEY + '-danado', rawState); } catch (x) { /* sin espacio */ } }
+catch (e) {
+  broken = 'No se han podido leer los datos guardados';
+  try { S = C.cleanState(JSON.parse(N.loadPrevious())); broken += '. Se ha recuperado la copia automática del último día que usaste la app'; } catch (x) { S = null; }
+  try { localStorage.setItem(KEY + '-danado', rawState); } catch (x) { /* sin espacio */ } }
 if (!S) S = { v: 1, cals: [{ id: 'c1', name: 'Personal' }], active: 'c1', tasks: [], settings: { theme: 'light', accent: null, roll: false, view: 'week' } };
 let today = C.localYmd(new Date()), week = C.weekStart(today), view = S.settings.view, monthRef = today, dayRef = today, remTimer;
 
@@ -49,7 +52,7 @@ function save() {
 function syncReminders() {
   clearTimeout(remTimer); if (!N) return;
   N.setReminders(JSON.stringify(C.reminders(S.tasks, new Date())));
-  N.setWidget(JSON.stringify(C.agenda(S.tasks, today)));
+  N.setWidget(JSON.stringify(C.agenda(S.tasks, today, 30, S.settings.roll)));
 }
 function commit() { save(); render(); }
 function undoable(msg, fn) {
@@ -108,6 +111,9 @@ function keepTyping(draw) {
   if (n) { n.value = v; n.focus({ preventScroll: true }); n.setSelectionRange(at, at); }
   else if (v.trim()) { S.tasks.push({ ...newTask(v.trim(), d || null), cal: f.cal }); save(); } // ese dia ya no esta en pantalla
 }
+// Con el teclado abierto el campo puede quedar debajo al bajar una linea.
+function reveal() { const f = document.activeElement; if (f && f.tagName === 'INPUT') f.scrollIntoView({ block: 'nearest' }); }
+const grow = e => { e.style.height = 'auto'; e.style.height = e.scrollHeight + 2 + 'px'; };
 const cap = s => s[0].toUpperCase() + s.slice(1);
 function render() {
   const ref = view === 'week' ? C.add(week, 3) : view === 'day' ? dayRef : monthRef;
@@ -134,7 +140,7 @@ function openDay(d) { view = 'day'; dayRef = d; week = C.weekStart(d); render();
 function dayView() {
   const strip = []; for (let i = 0; i < 7; i++) {
     const d = C.add(week, i), n = C.forDay(S.tasks, S.active, d).filter(t => !C.isDone(t, d, t.rep)).length;
-    strip.push(el('button', { class: (d === dayRef ? 'on' : '') + (d === today ? ' now' : ''), 'aria-label': 'Ver ' + DIA[i] + ' ' + (+d.slice(8)), onclick: () => openDay(d) }, el('small', {}, DIA[i]), el('b', {}, +d.slice(8)), el('i', { class: n ? 'has' : '' })));
+    strip.push(el('button', { class: (d === dayRef ? 'on' : '') + (d === today ? ' now' : ''), 'data-drop': d, 'aria-label': 'Ver ' + DIA[i] + ' ' + (+d.slice(8)), onclick: () => openDay(d) }, el('small', {}, DIA[i]), el('b', {}, +d.slice(8)), el('i', { class: n ? 'has' : '' })));
   }
   return [el('div', { class: 'strip' }, strip), daySec(dayRef, 12)];
 }
@@ -150,7 +156,7 @@ function daySec(d, lines) {
   const inp = el('input', { class: 'new', enterKeyHint: 'enter', maxLength: 500, 'aria-label': 'Nueva tarea ' + (d || 'algún día'), autocomplete: 'off' });
   const addIt = () => {
     const v = inp.value.trim(); if (inp.dead || !v) return; inp.value = '';
-    S.tasks.push(newTask(v, d)); commit();
+    S.tasks.push(newTask(v, d)); commit(); reveal();
   };
   inp.addEventListener('beforeinput', e => { if (e.inputType === 'insertLineBreak') { e.preventDefault(); addIt(); } }); // algunos teclados no envian la tecla Intro
   inp.flush = addIt; inp.cal = S.active;
@@ -216,7 +222,7 @@ function startPress(e, t, d, row) {
 function hover(x, y) {
   drag.x = x; drag.y = y; drag.ghost.style.left = Math.min(innerWidth - drag.ghost.offsetWidth / 2 - 8, Math.max(drag.ghost.offsetWidth / 2 + 8, x)) + 'px'; drag.ghost.style.top = y + 'px';
   document.querySelectorAll('.drop,.dropday').forEach(e => e.classList.remove('drop', 'dropday'));
-  const at = document.elementFromPoint(x, y), sec = at && at.closest('.day'), r = at && at.closest('.task');
+  const at = document.elementFromPoint(x, y), sec = at && at.closest('.day,[data-drop]'), r = at && at.closest('.task');
   drag.to = sec; drag.before = r ? r.dataset.id : null;
   if (sec) sec.classList.add('dropday'); if (r) r.classList.add('drop');
 }
@@ -233,7 +239,7 @@ document.addEventListener('touchmove', e => {
 document.addEventListener('touchend', e => {
   if (!drag) return; const g = drag; cancelDrag(); if (!g.on) return;
   e.preventDefault();
-  if (g.to && g.before !== g.t.id) { const to = g.to.dataset.d || null; undoable('Tarea movida', () => moveTask(g.t, g.d, to, g.before)); }
+  if (g.to && g.before !== g.t.id) { const to = g.to.dataset.drop || g.to.dataset.d || null; if (g.to.dataset.drop && to === g.d) return; undoable('Tarea movida', () => moveTask(g.t, g.d, to, g.before)); }
 }, { passive: false });
 document.addEventListener('touchcancel', cancelDrag);
 let sx = null, sy;
@@ -252,7 +258,7 @@ function sheet(build, closing) {
     const f = document.activeElement, txt = old && old.contains(f) && (f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && ['text', 'search'].includes(f.type)));
     const name = e => e.getAttribute('aria-label') || e.placeholder, same = () => [...s.querySelectorAll('input,textarea')].filter(e => name(e) === name(f));
     const i = txt ? same().indexOf(f) : -1, at = txt ? f.selectionStart : 0, v = txt ? f.value : '';
-    s.replaceChildren(el('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true' }, build(draw))); s.firstChild.scrollTop = top;
+    s.replaceChildren(el('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true' }, build(draw))); s.querySelectorAll('textarea').forEach(grow); s.firstChild.scrollTop = top;
     const n = i >= 0 && same()[i]; if (n) { n.value = v; n.focus({ preventScroll: true }); n.setSelectionRange(at, at); }
   };
   s.replaceChildren(); s.hidden = false; document.body.style.overflow = 'hidden'; draw();
@@ -272,7 +278,7 @@ function taskSheet(id, d) {
   let cur = t, day = d;
   sheet(draw => {
     const t = cur, up = () => { save(); draw(); }, done = C.isDone(t, day, t.rep);
-    const title = el('textarea', { rows: 1, value: t.title, maxLength: 500, 'aria-label': 'Título', oninput: e => { if (e.target.value.trim()) { t.title = e.target.value.trim().replace(/\n/g, ' '); save(); } } });
+    const title = el('textarea', { rows: 1, value: t.title, maxLength: 500, 'aria-label': 'Título', oninput: e => { grow(e.target); if (e.target.value.trim()) { t.title = e.target.value.trim().replace(/\n/g, ' '); save(); } } });
     title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); title.blur(); } });
     const move = to => { cur = moveTask(t, day, to); day = to; up(); };
     const chip = (txt, on, fn) => el('button', { class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(!!on), onclick: fn }, txt);
@@ -292,7 +298,7 @@ function taskSheet(id, d) {
     const late = () => { if (t.remind != null && !t.rep && day && !C.reminders([t], new Date()).length && !t.done) toast('Esa hora ya ha pasado: no habrá aviso'); };
     const subIn = el('input', { class: 'f', placeholder: 'Añadir subtarea', enterKeyHint: 'enter', maxLength: 300 });
     const addSub = () => { const v = subIn.value.trim(); if (!v) return false; subIn.value = ''; t.subs.push({ id: C.uid(), t: v, done: false, doneDates: [] }); save(); return true; };
-    subIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (addSub()) { draw(); $('#sheet input[placeholder="Añadir subtarea"]').focus(); } } });
+    subIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (addSub()) { draw(); $('#sheet input[placeholder="Añadir subtarea"]').focus(); reveal(); } } });
     subIn.addEventListener('blur', () => { if (subIn.isConnected && addSub()) setTimeout(() => { if (!$('#sheet').hidden) draw(); }, 120); });
     return [
       el('div', { class: 'top' + (done ? ' on' : '') }, title, el('button', { class: 'ck', 'aria-label': 'Completada', onclick: () => { C.setDone(t, day, t.rep, !done); up(); } }, el('i'))),
@@ -314,7 +320,7 @@ function taskSheet(id, d) {
       el('div', { class: 'chips' }, el('button', { class: 'sw' + (!t.color ? ' on' : ''), 'aria-label': 'Sin color', onclick: () => { t.color = null; up(); } }, '×'), COLORS.map(c => swatch(c, t.color === c, () => { t.color = c; up(); })), custom(t.color && !COLORS.includes(t.color) ? t.color : null, v => { t.color = v; up(); })),
       el('h3', {}, 'Subtareas'),
       t.subs.map(s => { const on = C.isDone(s, day, t.rep); return el('div', { class: 'li' }, el('button', { class: 'ck' + (on ? ' on' : ''), 'aria-label': 'Completar ' + s.t, onclick: () => { C.setDone(s, day, t.rep, !on); up(); } }, el('i')), el('input', { class: 'g', value: s.t, maxLength: 300, 'aria-label': 'Subtarea', oninput: e => { if (e.target.value.trim()) { s.t = e.target.value.trim(); save(); } } }), ib('x', 'Borrar subtarea ' + s.t, () => { t.subs = t.subs.filter(x => x !== s); up(); })); }), subIn,
-      el('h3', {}, 'Notas'), el('textarea', { class: 'f', rows: 3, value: t.notes, 'aria-label': 'Notas', oninput: e => { t.notes = e.target.value; save(); } }),
+      el('h3', {}, 'Notas'), el('textarea', { class: 'f', rows: 3, value: t.notes, 'aria-label': 'Notas', oninput: e => { grow(e.target); t.notes = e.target.value; save(); } }),
       el('h3', {}, 'Adjuntos'),
       t.files.map(f => { const im = /^image\//.test(f.type) && el('img', { alt: '' }); if (im) getFile(f.id).then(b => { if (b) { const u = URL.createObjectURL(b); im.onload = () => URL.revokeObjectURL(u); im.src = u; } }).catch(() => {}); return el('div', { class: 'li' }, im, el('button', { class: 'g', onclick: () => openFile(f, () => taskSheet(t.id, day)) }, f.name), ib('x', 'Quitar ' + f.name, () => { t.files = t.files.filter(x => x !== f); up(); })); }),
       el('button', { class: 'chip', style: 'margin-top:10px', onclick: () => pick('', async b => { if (b.size > MAXFILE) return toast('El archivo supera los 10 MB'); try { const f = { id: C.uid(), name: b.name, type: b.type, size: b.size }; await files('readwrite', s => s.put(b, f.id)); t.files.push(f); up(); } catch (e) { toast('No se ha podido guardar el adjunto'); } }) }, 'Añadir archivo'),
@@ -442,4 +448,4 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(tick, 30000);
 applyTheme(); autoRoll(); render(); scrollDay(today); syncReminders(); cleanFiles().catch(() => {});
-if (broken) toast('No se han podido leer los datos guardados. Se ha conservado una copia interna.');
+if (broken) toast(broken, 'Entendido', () => {});

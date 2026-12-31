@@ -39,6 +39,18 @@
     if (!t.rep) return t.date === d;
     return !(t.skip || []).includes(d) && matches(t.rep, t.date, d);
   }
+  // Dias de una tarea entre dos fechas. Salta de repeticion en repeticion en vez de mirar todos los dias.
+  function between(t, from, to) {
+    if (!t.date) return [];
+    if (!t.rep) return t.date >= from && t.date <= to ? [t.date] : [];
+    const n = Math.max(1, t.rep.n || 1), out = [], put = d => { if (d >= from && d <= to && occurs(t, d)) out.push(d); };
+    if (t.rep.until && t.rep.until < to) to = t.rep.until;
+    const gap = Math.max(0, diff(t.date, from));
+    if (t.rep.freq === 'day') for (let d = add(t.date, Math.ceil(gap / n) * n); d <= to; d = add(d, n)) put(d);
+    else if (t.rep.freq === 'week') for (let w = add(weekStart(t.date), Math.floor(gap / (7 * n)) * 7 * n); w <= to; w = add(w, 7 * n)) for (let i = 0; i < 7; i++) put(add(w, i));
+    else { const k = t.rep.freq === 'year' ? 12 * n : n; for (let i = Math.max(0, Math.floor(gap / 31 / k) - 1) * k, d; (d = addMonths(t.date, i)) <= to; i += k) put(d); }
+    return out;
+  }
   const isDone = (x, d, rep) => rep ? (x.doneDates || []).includes(d) : !!x.done;
   function setDone(x, d, rep, v) {
     if (!rep) { x.done = v; return; }
@@ -65,10 +77,8 @@
     const today = localYmd(now), out = [];
     for (const t of tasks) {
       if (!t.date || !t.time || t.remind == null) continue;
-      const from = t.rep ? (t.date > today ? t.date : today) : t.date;
-      const n = t.rep ? horizon : 1;
-      for (let i = 0, d = from; i < n; i++, d = add(d, 1)) {
-        if (!occurs(t, d) || isDone(t, d, t.rep)) continue;
+      for (const d of between(t, today, t.rep ? add(today, horizon - 1) : '9999-12-31')) {
+        if (isDone(t, d, t.rep)) continue;
         const at = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8), +t.time.slice(0, 2), +t.time.slice(3) - t.remind);
         if (at <= now) continue;
         out.push({ at: localYmd(at) + 'T' + pad(at.getHours()) + ':' + pad(at.getMinutes()), id: t.id, day: d, title: t.title, text: d.split('-').reverse().join('/') + ' ' + t.time });
@@ -81,10 +91,16 @@
   const overdue = (tasks, today) => tasks.filter(t => t.date && t.date < today && !t.rep && !t.done);
 
   // Pendientes de los proximos dias para el widget: { fecha: ['09:00 Titulo', ...] }
-  function agenda(tasks, today, n = 30) {
-    const out = {};
-    for (let i = 0, d = today; i < n; i++, d = add(d, 1)) {
-      out[d] = tasks.filter(t => occurs(t, d) && !isDone(t, d, t.rep)).sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.order - b.order).map(t => (t.time ? t.time + ' ' : '') + t.title);
+  // Con roll las tareas sin hacer pasan al dia siguiente, igual que hara la app al abrirse.
+  function agenda(tasks, today, n = 30, roll = false) {
+    const out = {}, days = {}, last = add(today, n - 1);
+    for (let i = 0; i < n; i++) days[add(today, i)] = [];
+    for (const t of tasks) {
+      if (roll && t.date && !t.rep && !t.done) { for (let d = t.date > today ? t.date : today; d <= last; d = add(d, 1)) days[d].push(t); continue; }
+      for (const d of between(t, today, last)) if (!isDone(t, d, t.rep)) days[d].push(t);
+    }
+    for (const d in days) {
+      out[d] = days[d].sort((a, b) => (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : a.order - b.order).map(t => (t.time ? t.time + ' ' : '') + t.title);
     }
     return out;
   }
@@ -264,6 +280,6 @@
     return { v: 1, cals, active: ids.has(s.active) ? s.active : cals[0].id, tasks, settings: { theme: str(g.theme, 'light'), accent: color(g.accent), roll: g.roll === true, view: ['day', 'week', 'month'].includes(g.view) ? g.view : 'week' } };
   }
 
-  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, hasDays, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
+  const api = { add, addMonths, diff, dow, weekStart, localYmd, isDate, uid, occurs, isDone, setDone, alignStart, hasDays, between, forDay, reminders, overdue, agenda, search, nextDate, toICS, fromICS, cleanState };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);

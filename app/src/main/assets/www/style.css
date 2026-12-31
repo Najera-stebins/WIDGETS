@@ -24,6 +24,8 @@ header h1{flex-basis:90px}
 .strip .now b{color:var(--accent)}.strip .on{background:var(--fg);color:var(--bg)}.strip .on b,.strip .on small{color:var(--bg)}
 .steps{padding-left:22px}.steps li{margin:8px 0}
 .dh{text-align:left}
+.new{scroll-margin:130px 0 24px}.panel input{scroll-margin:60px 0}.panel textarea{overflow:hidden}
+.strip .dropday{box-shadow:0 0 0 2px var(--accent)}
 main{padding:4px 20px 90px;user-select:none;-webkit-user-select:none}
 .day{margin-bottom:26px}
 .dh{display:flex;justify-content:space-between;align-items:baseline;width:100%;border-bottom:2px solid var(--fg);padding:6px 0;font-size:19px;font-weight:700;letter-spacing:-.3px}
@@ -33,7 +35,8 @@ main{padding:4px 20px 90px;user-select:none;-webkit-user-select:none}
 .past .dh{opacity:.45}
 .row{display:flex;align-items:center;min-height:43px;border-bottom:1px solid var(--line);gap:8px}
 .row>.tt{flex:1;min-width:0;text-align:left;padding:7px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hl{padding:2px 9px;border-radius:6px;color:#111}
+.hl{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding:2px 9px;border-radius:6px;color:#111}
+.strip~.day .tt,.strip~.day .hl{white-space:normal;overflow-wrap:anywhere}
 .row.done .tt{color:var(--mut);text-decoration:line-through}
 .row.done .hl{opacity:.5}
 .meta{display:flex;gap:5px;color:var(--mut);font-size:12px;flex:none;align-items:center}

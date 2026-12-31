@@ -31,6 +31,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -46,11 +49,13 @@ public class MainActivity extends Activity {
     private byte[] pending;
     private boolean loaded;
     private AtomicFile data;
+    private AtomicFile previous;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         data = new AtomicFile(new File(getFilesDir(), "datos.json"));
+        previous = new AtomicFile(new File(getFilesDir(), "datos-anterior.json"));
         Reminders.createChannel(this);
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -213,16 +218,44 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String load() {
+            return read(data);
+        }
+
+        /** Copia automatica: como quedaron los datos el ultimo dia de uso anterior. */
+        @JavascriptInterface
+        public String loadPrevious() {
+            return read(previous);
+        }
+
+        private String read(AtomicFile f) {
             try {
-                return new String(data.readFully(), StandardCharsets.UTF_8);
+                return new String(f.readFully(), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                return ""; // primera ejecucion
+                return ""; // todavia no existe
+            }
+        }
+
+        private void keepPrevious() {
+            File f = data.getBaseFile();
+            LocalDate last = Instant.ofEpochMilli(f.lastModified()).atZone(ZoneId.systemDefault()).toLocalDate();
+            if (!f.exists() || last.equals(LocalDate.now())) return;
+            String old = read(data);
+            try {
+                new JSONObject(old); // unos datos danados no deben sustituir a una copia buena
+                write(previous, old);
+            } catch (JSONException e) {
+                // se conserva la copia que hubiera
             }
         }
 
         // AtomicFile conserva la version anterior si el movil se apaga a mitad de la escritura.
         @JavascriptInterface
         public boolean store(String json) {
+            keepPrevious();
+            return write(data, json);
+        }
+
+        private boolean write(AtomicFile data, String json) {
             FileOutputStream o = null;
             try {
                 o = data.startWrite();

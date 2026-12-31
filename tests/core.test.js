@@ -57,3 +57,8 @@ test('ICS: zona horaria de otro pais y evento de varios dias', () => {
   const d = new Date(Date.UTC(2027, 0, 6, 0, 0)); a.equal(r.tasks[0].time, String(d.getHours()).padStart(2, '0') + ':00');
   a.deepEqual(occ(r.tasks[1], '2027-01-04', 9), ['2027-01-06', '2027-01-07', '2027-01-08']);
 });
+test('el widget cuenta con el traspaso automatico de pendientes', () => {
+  const l = [T({ date: '2027-01-05' }), T({ date: '2027-01-06', done: true })];
+  a.deepEqual(C.agenda(l, '2027-01-06', 2, true), { '2027-01-06': ['T'], '2027-01-07': ['T'] });
+  a.deepEqual(C.agenda(l, '2027-01-06', 2), { '2027-01-06': [], '2027-01-07': [] });
+});
