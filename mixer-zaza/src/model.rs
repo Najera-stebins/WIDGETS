@@ -132,7 +132,7 @@ impl Default for Config {
             align: true,
             skin: "noche".into(),
             hotkeys: vec![
-                Hotkey { keys: "Ctrl+Alt+M".into(), action: "mute:1".into() },
+                Hotkey { keys: "Ctrl+Alt+F9".into(), action: "mute:1".into() },
                 Hotkey { keys: "Ctrl+Alt+R".into(), action: "rec".into() },
                 Hotkey { keys: "Ctrl+Alt+V".into(), action: "voice:1".into() },
             ],

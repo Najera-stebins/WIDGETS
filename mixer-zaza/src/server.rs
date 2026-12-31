@@ -163,6 +163,7 @@ fn api(app: &Arc<App>, path: &str, post: bool, b: &Value, remote: bool) -> Resul
         (true, "/api/open") => {
             match s("what")? {
                 "rec" => { let d = app.rec_root(); let _ = std::fs::create_dir_all(&d); backend::open(&d.to_string_lossy()) }
+                "calls" => backend::open_calls(),
                 "cable" => backend::open("https://vb-audio.com/Cable/"),
                 "log" => backend::open(&store::base().join("registro.txt").to_string_lossy()),
                 _ => return Err("?".into()),

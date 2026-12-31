@@ -13,8 +13,7 @@ static VOL: Mutex<Vec<(String, f32, bool)>> = Mutex::new(vec![]);
 pub fn scan() -> Value {
     let mut v = VOL.lock().unwrap();
     if v.is_empty() { *v = ["juego.exe", "Spotify.exe", "Discord.exe", "firefox.exe"].iter().map(|e| (e.to_string(), 0.8, false)).collect(); }
-    json!({
-        "ins": [{"id": "", "name": "Predeterminado de Windows"}, {"id": "mic1", "name": "Micrófono USB"}, {"id": "mic2", "name": "Micrófono de la webcam"}],
+    json!({"duck": true, "ins": [{"id": "", "name": "Predeterminado de Windows"}, {"id": "mic1", "name": "Micrófono USB"}, {"id": "mic2", "name": "Micrófono de la webcam"}],
         "outs": [{"id": "", "name": "Predeterminado de Windows"}, {"id": "cascos", "name": "Cascos USB"}, {"id": "hdmi", "name": "Monitor HDMI"}, {"id": "cable", "name": "CABLE Input (VB-Audio Virtual Cable)"}],
         "apps": v.iter().map(|a| json!({"exe": a.0, "title": a.0.trim_end_matches(".exe"), "vol": a.1, "mute": a.2, "on": true})).collect::<Vec<_>>()
     })
@@ -70,6 +69,7 @@ pub fn render(_dev: &str, pull: &mut dyn FnMut(&mut [Fr]), stop: &dyn Fn() -> bo
 pub fn realtime() {}
 pub fn keep_awake(_: bool) {}
 pub fn music_dir() -> PathBuf { crate::store::base().join("Música") }
+pub fn open_calls() {}
 pub fn now() -> String { crate::store::stamp(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64) }
 pub fn open(_: &str) {}
 pub fn hotkeys(rx: Receiver<Vec<Hotkey>>, _hit: impl Fn(&str), _bad: impl Fn(String)) { while rx.recv().is_ok() {} }

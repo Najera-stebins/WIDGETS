@@ -37,8 +37,7 @@ pub fn log(msg: &str) {
     let _ = fs::create_dir_all(base());
     if fs::metadata(&p).is_ok_and(|m| m.len() > 1_000_000) { let _ = fs::rename(&p, base().join("registro-anterior.txt")); }
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&p) {
-        let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let _ = writeln!(f, "{} {msg}", stamp(s as i64));
+        let _ = writeln!(f, "{} {msg}", crate::backend::now());
     }
 }
 /// Fecha y hora UTC legibles sin depender de otra biblioteca.

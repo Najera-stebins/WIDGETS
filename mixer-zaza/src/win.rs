@@ -4,6 +4,8 @@ use crate::{Fr, SR};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 use wasapi::{AudioClient, DeviceEnumerator, Direction, SampleType, StreamMode, WaveFormat};
@@ -139,6 +141,8 @@ fn sessions() -> Vec<Session> {
 }
 pub fn set_app(exe: &str, vol: Option<f32>, mute: Option<bool>) -> R<()> {
     let mut n = 0;
+    // Con 0 no llegaría nada a la grabación; al 1 % apenas se oye y se puede compensar.
+    let vol = vol.map(|v| v.max(0.01));
     for s in sessions().iter().filter(|s| s.exe.eq_ignore_ascii_case(exe)) {
         unsafe {
             if let Some(v) = vol { s.vol.SetMasterVolume(v, std::ptr::null()).map_err(txt)?; }
@@ -148,6 +152,46 @@ pub fn set_app(exe: &str, vol: Option<f32>, mute: Option<bool>) -> R<()> {
     }
     if n == 0 { Err(format!("{exe} no está sonando")) } else { Ok(()) }
 }
+
+/// Windows aplica el volumen de cada programa antes de que se pueda capturar. Esto lo deshace para
+/// que bajar lo que oyes no baje lo que se graba.
+fn undo(vol: f32, mute: bool) -> f32 { if mute || vol < 0.005 { 1.0 } else { 1.0 / vol.min(1.0) } }
+struct Undo { gain: Arc<AtomicU32>, quit: Arc<AtomicBool>, now: f32 }
+impl Undo {
+    fn new(exe: String) -> Undo {
+        let u = Undo { gain: Arc::new(AtomicU32::new(1f32.to_bits())), quit: Arc::default(), now: 1.0 };
+        let (g, q) = (u.gain.clone(), u.quit.clone());
+        std::thread::spawn(move || {
+            com();
+            let (mut mine, mut seen): (Vec<Session>, Option<Instant>) = (vec![], None);
+            while !q.load(Relaxed) {
+                if seen.is_none_or(|t| t.elapsed() > Duration::from_secs(1)) {
+                    mine = sessions().into_iter().filter(|s| s.exe.eq_ignore_ascii_case(&exe)).collect();
+                    seen = Some(Instant::now());
+                }
+                if let Some(s) = mine.iter().find(|s| s.on).or(mine.first()) {
+                    if let (Ok(v), Ok(m)) = unsafe { (s.vol.GetMasterVolume(), s.vol.GetMute()) } { g.store(undo(v, m.as_bool()).to_bits(), Relaxed); }
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        u
+    }
+    fn apply(&mut self, x: &mut [Fr]) {
+        let to = f32::from_bits(self.gain.load(Relaxed));
+        for f in x { self.now += (to - self.now) * 0.003; f[0] *= self.now; f[1] *= self.now; }
+    }
+}
+impl Drop for Undo { fn drop(&mut self) { self.quit.store(true, Relaxed); } }
+
+/// ¿Baja Windows los demás programas durante las llamadas? Es lo que hace si no se ha cambiado.
+fn ducks() -> bool {
+    use windows::Win32::System::Registry::*;
+    let (mut v, mut n) = (1u32, 4u32);
+    let _ = unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Multimedia\\Audio"), w!("UserDuckingPreference"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut n)) };
+    v != 3
+}
+pub fn open_calls() { unsafe { ShellExecuteW(None, w!("open"), w!("control.exe"), w!("mmsys.cpl,,3"), PCWSTR::null(), SW_SHOWNORMAL); } }
 
 pub fn scan() -> Value {
     com();
@@ -171,7 +215,7 @@ pub fn scan() -> Value {
         }
     }
     apps.sort_by_key(|a| a.0.to_lowercase());
-    json!({"ins": list(Direction::Capture), "outs": list(Direction::Render), "apps": apps.iter().map(|a| {
+    json!({"duck": ducks(), "ins": list(Direction::Capture), "outs": list(Direction::Render), "apps": apps.iter().map(|a| {
         let mut t = a.0.strip_suffix(".exe").unwrap_or(&a.0).chars();
         let title: String = t.next().into_iter().flat_map(char::to_uppercase).chain(t).collect();
         json!({"exe": a.0, "title": title, "vol": a.1, "mute": a.2, "on": a.3})
@@ -200,7 +244,7 @@ fn moved(id: &str, real: &str, d: Direction) -> bool {
 
 pub fn capture(src: &Source, push: &mut dyn FnMut(&[Fr]), stop: &dyn Fn() -> bool, up: &dyn Fn()) -> R<()> {
     com();
-    let (mut mic, mut watch) = (None, None);
+    let (mut mic, mut watch, mut level) = (None, None, None);
     let mut c = match src {
         Source::Mic { device: id } => {
             let (d, real) = device(id, Direction::Capture)?;
@@ -211,6 +255,7 @@ pub fn capture(src: &Source, push: &mut dyn FnMut(&[Fr]), stop: &dyn Fn() -> boo
         Source::App { exe } => {
             let pid = root(exe).ok_or_else(|| format!("Esperando a que abras {exe}"))?;
             watch = Some((pid, exe.clone(), true));
+            level = Some(Undo::new(exe.clone()));
             AudioClient::new_application_loopback_client(pid, true).join().map_err(txt)?
         }
         Source::Pc { except } => {
@@ -234,6 +279,7 @@ pub fn capture(src: &Source, push: &mut dyn FnMut(&[Fr]), stop: &dyn Fn() -> boo
             if raw.len() < n as usize * 8 { raw.resize(n as usize * 8, 0); }
             let (n, _) = cap.read_from_device(&mut raw).map_err(txt)?;
             bytes(&raw[..n as usize * 8], &mut fr);
+            if let Some(l) = &mut level { l.apply(&mut fr); }
             push(&fr);
             heard = Instant::now();
         }
@@ -373,6 +419,8 @@ pub fn hotkeys(rx: Receiver<Vec<Hotkey>>, hit: impl Fn(&str), bad: impl Fn(Strin
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn volumen_compensado() { assert_eq!(super::undo(0.25, false), 4.0); assert_eq!(super::undo(0.0, false), 1.0); assert_eq!(super::undo(0.5, true), 1.0); }
     #[test]
     fn atajos() {
         assert!(super::parse("Ctrl+Alt+M").is_some());

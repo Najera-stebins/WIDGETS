@@ -67,7 +67,7 @@ function strip(s, i) {
   <button class="src" data-a="src" title="${esc(srcName(s.src))}" ${B.remote ? 'disabled' : ''}>${esc(srcName(s.src))}</button><div class="st"></div>
   <div class="fd"><div class="mt"><i></i></div>${fader(p('gain'), s.gain, stripC(i))}<div class="gr" title="Lo que reducen los efectos"><i></i></div></div><div class="db" title="${mic ? 'Volumen del micrófono' : 'Volumen al grabar'}">${dbt(s.gain)}</div>
   ${mic ? `<div class="lb">Te oyes en</div><div class="pl">${outs.map(([o, k]) => `<button data-a="out" data-k="${k}" aria-pressed="${s.outs[k]}" style="--b:${OUTC}" title="${esc(o.name)}">${esc(o.name)}</button>`).join('')}</div>`
-    : `<label class="lb"><span>Volumen que oyes</span><span class="wv">${app ? Math.round(app.vol * 100) + ' %' : ''}</span></label><input type="range" min="0" max="1" step="0.01" value="${app ? app.vol : 1}" ${app ? '' : 'disabled'} data-w="${esc(s.src.exe || '')}" aria-label="Volumen que oyes">`}
+    : `<label class="lb" title="No cambia lo que se graba"><span>Volumen que oyes</span><span class="wv">${app ? Math.round(app.vol * 100) + ' %' : ''}</span></label><input type="range" min="0.01" max="1" step="0.01" value="${app ? app.vol : 1}" ${app ? '' : 'disabled'} data-w="${esc(s.src.exe || '')}" aria-label="Volumen que oyes">`}
   <div class="lb">Se graba en</div><div class="pl">${C.buses.map((b, k) => `<button data-a="bus" data-k="${k}" aria-pressed="${s.buses[k]}" style="--b:${COL[k]}" title="${esc(b.name)}" ${busOn(k) ? '' : 'hidden'}>${esc(busName(b, k))}</button>`).join('')}</div>
   <div class="bt"><button class="mu" data-a="mute" aria-pressed="${s.mute}" title="Silenciar">M</button><button class="so" data-a="solo" aria-pressed="${s.solo}" title="Solo este canal">S</button><button data-a="fx" aria-pressed="${s.fx_on && s.chain.some(n => n.on)}" title="Efectos">FX</button><button data-a="voz" aria-pressed="${s.voice_on}" title="${esc(s.voice || 'Voces')}">Voz</button></div></div>`;
 }
@@ -111,6 +111,7 @@ function setView() {
   <div class="ln"><label for="al">Alinear pistas</label><input id="al" type="checkbox" ${C.align ? 'checked' : ''}><span class="note">Compensa el retardo de los efectos para que voz y juego queden cuadrados al grabar.</span></div></section>
   <section><h2>Grabaciones</h2><div class="ln"><label for="rd">Carpeta</label><input id="rd" type="text" value="${esc(C.rec_dir)}" placeholder="Música\\Mixer Zaza"><button data-a="orec">Abrir carpeta</button></div>
   <p class="note">Cada bus marcado se guarda en su propio WAV, y además la mezcla. Lo que no esté en un bus no se graba.</p></section>
+  ${D.duck ? '<section><h2>Llamadas</h2><p class="note" id="duck">Windows baja el juego y la música mientras hablas por Discord, y así se graban más flojos. Para evitarlo, elige «No hacer nada» en la pestaña Comunicaciones.</p><div><button data-a="ocalls">Abrir ese ajuste de Windows</button></div></section>' : ''}
   <section><h2>OBS y Discord</h2><p class="note">${cable ? `Tienes un cable virtual: <b>${esc(cable.name)}</b>. Pulsa «Enviar a…» en un bus y elígelo; en OBS o Discord aparecerá como el micrófono CABLE Output.` : 'Para enviar un bus a OBS o Discord como si fuera un micrófono hace falta un cable virtual. VB-CABLE es gratuito, y el mezclador lo reconoce al instalarlo.'}</p>${cable ? '' : '<div><button data-a="ocable">Abrir la web de VB-CABLE</button></div>'}</section>
   <section><h2>Atajos de teclado</h2>${C.hotkeys.map((h, i) => `<div class="ln"><button data-key="${i}" style="width:200px">${esc(h.keys) || 'Pulsa para elegir'}</button><select data-ha="${i}" aria-label="Acción">${acts.map(([a, b]) => `<option value="${esc(a)}" ${a === h.action ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><button data-a="hdel" data-i="${i}">Quitar</button></div>`).join('')}
   <div><button data-a="hadd" ${C.hotkeys.length >= 40 ? 'disabled' : ''}>Añadir atajo</button></div><p class="note">Funcionan aunque estés dentro del juego, y también desde un Stream Deck.</p></section>
@@ -250,6 +251,7 @@ M.addEventListener('click', async e => {
       case 'pdel': if (b.dataset.sure) { await api('profile', {do: 'delete', name: b.dataset.n}); profiles = await api('profiles'); return render(); } b.dataset.sure = 1; b.textContent = '¿Seguro?'; return;
       case 'orec': return void await api('open', {what: 'rec'});
       case 'ocable': return void await api('open', {what: 'cable'});
+      case 'ocalls': return void await api('open', {what: 'calls'});
       case 'olog': return void await api('open', {what: 'log'});
       case 'newkey': await api('newkey', {}); await refresh(true); return toast('Los móviles ya no tienen acceso. Actívalo de nuevo para crear otra clave');
       case 'hadd': return set(['hotkeys'], [...C.hotkeys, {keys: '', action: ''}]);

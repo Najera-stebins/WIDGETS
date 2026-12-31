@@ -84,7 +84,7 @@ let ok = 0; const step = async (n, f) => { try { await f(); ok++; console.log('o
     await pg.click('[data-a=voff]'); await sleep(200); assert.equal((await cfg()).strips[0].voice_on, false);
   });
   await step('ajustes: perfil, aspecto, atajo', async () => {
-    await pg.click('[data-tab=aj]'); await pg.fill('#pn', 'Directos/..\\x'); await pg.click('[data-a=psave]'); await sleep(300);
+    await pg.click('[data-tab=aj]'); await pg.click('[data-a=ocalls]'); await pg.fill('#pn', 'Directos/..\\x'); await pg.click('[data-a=psave]'); await sleep(300);
     assert.equal(fs.readdirSync(path.join(dir, 'perfiles')).length, 1); assert(!fs.readdirSync(path.join(dir, 'perfiles'))[0].includes('\\'));
     await pg.click('[data-skin=oceano]'); await sleep(200); assert.equal((await cfg()).skin, 'oceano');
     await pg.click('[data-a=pload]'); await sleep(400); assert.equal((await cfg()).skin, 'noche');

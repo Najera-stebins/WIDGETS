@@ -3,6 +3,8 @@
 Mezclador de audio para Windows 11 (y Windows 10 a partir de la compilación 20348 para capturar por programa).
 Separa el sonido de cada programa, decide qué se graba y qué no, y añade efectos y voces.
 
+Descarga: [`descarga/Mixer-Zaza-1.0.1.zip`](descarga/Mixer-Zaza-1.0.1.zip)
+
 ## Qué hace
 
 - Un canal por programa, micrófono o «todo el PC menos…», hasta 16.
@@ -20,10 +22,13 @@ Separa el sonido de cada programa, decide qué se graba y qué no, y añade efec
 | Los efectos retrasan la voz respecto al juego | `mixer.rs` compensa la diferencia en la grabación |
 | Windows frena los programas minimizados | Se pide no aplicar ahorro de energía y se usa prioridad de audio |
 | Cortes repetidos con el PC cargado | El margen de cola aumenta solo |
+| Bajar el volumen de un programa bajaba también su grabación | `win.rs` mide ese volumen y lo compensa |
+| Windows baja el juego durante las llamadas | Se avisa en Ajustes, con acceso directo a la opción de Windows |
 | Apagón durante una grabación | La cabecera del WAV se actualiza cada segundo |
 
 ## Límites
 
+- Si silencias un programa en Windows, tampoco se graba. Con «todo el PC menos…» no se compensa el volumen de cada uno.
 - No crea dispositivos virtuales: eso exige un controlador firmado por Microsoft. Para enviar un bus a OBS o
   Discord hay que instalar aparte un cable virtual, como VB-CABLE.
 - Los programas siguen sonando por Windows: sus efectos cambian la grabación, no lo que se oye.
